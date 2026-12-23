@@ -1,0 +1,50 @@
+{
+  "manifest_version": "0.3",
+  "name": "sclyp",
+  "display_name": "Sclyp",
+  "version": "0.5.114",
+  "description": "Record your screen and edit local video projects with Sclyp.",
+  "long_description": "Connects Claude Desktop to the Sclyp video editor and screen recorder running on the same computer. Requires the Sclyp app (https://sclyp.app/downloads/) with MCP control turned on in its settings.",
+  "author": {
+    "name": "Sclyp",
+    "url": "https://sclyp.app/"
+  },
+  "homepage": "https://sclyp.app/mcp/",
+  "documentation": "https://sclyp.app/mcp/",
+  "support": "https://sclyp.app/support/",
+  "icon": "assets/icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/server.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/server.mjs"
+      ],
+      "env": {}
+    }
+  },
+  "tools_generated": true,
+  "keywords": [
+    "video-editor",
+    "screen-recorder",
+    "captions"
+  ],
+  "privacy_policies": [
+    "https://sclyp.app/privacy/"
+  ],
+  "compatibility": {
+    "platforms": [
+      "win32",
+      "darwin"
+    ],
+    "runtimes": {
+      "node": ">=22.0.0"
+    }
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BlackOduvanchik/sclyp-mcp"
+  }
+}

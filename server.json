@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "app.sclyp/sclyp",
+  "title": "Sclyp",
+  "description": "Edit local video and record the screen in the running Sclyp desktop app (Windows, macOS).",
+  "version": "0.5.114",
+  "websiteUrl": "https://sclyp.app/mcp/",
+  "repository": { "url": "https://github.com/BlackOduvanchik/sclyp-mcp", "source": "github" },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.114/sclyp.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "sclyp",
+  "displayName": "Sclyp",
+  "version": "0.5.114",
+  "description": "Record your screen and edit local video projects with Sclyp.",
+  "author": {
+    "name": "Sclyp",
+    "url": "https://sclyp.app/"
+  },
+  "homepage": "https://sclyp.app/mcp/",
+  "keywords": [
+    "video-editor",
+    "screen-recorder",
+    "captions",
+    "mcp"
+  ],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://sclyp.app/mcp/",
+  "supportUrl": "https://sclyp.app/support/",
+  "privacyPolicyUrl": "https://sclyp.app/privacy/",
+  "termsOfServiceUrl": "https://sclyp.app/terms/",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/BlackOduvanchik/sclyp-mcp"
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sclyp",
+  "version": "0.5.114",
+  "description": "Record your screen and edit local video projects with Sclyp.",
+  "author": {
+    "name": "Sclyp",
+    "url": "https://sclyp.app/"
+  },
+  "homepage": "https://sclyp.app/mcp/",
+  "keywords": [
+    "video-editor",
+    "screen-recorder",
+    "captions",
+    "mcp"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Sclyp",
+        "shortDescription": "Edit local video projects with Sclyp",
+        "longDescription": "Connects the agent to the Sclyp video editor and screen recorder running on the same computer.",
+        "developerName": "Sclyp",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://sclyp.app/mcp/",
+        "privacyPolicyURL": "https://sclyp.app/privacy/",
+        "termsOfServiceURL": "https://sclyp.app/terms/",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png",
+        "defaultPrompt": [
+          "Review my Sclyp timeline.",
+          "Edit a project in the background.",
+          "Record an app demo in presentation mode."
+        ]
+      }
+    }
+  },
+  "license": "Apache-2.0"
+}

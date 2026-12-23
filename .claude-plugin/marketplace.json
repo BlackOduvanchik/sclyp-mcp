@@ -1,0 +1,12 @@
+{
+  "name": "sclyp",
+  "description": "The Sclyp plugin for AI agents.",
+  "owner": { "name": "Sclyp" },
+  "plugins": [
+    {
+      "name": "sclyp",
+      "source": "./plugins/sclyp",
+      "description": "Record your screen and edit local video projects with Sclyp."
+    }
+  ]
+}

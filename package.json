@@ -1,0 +1,19 @@
+{
+  "name": "sclyp-mcp",
+  "version": "0.5.114",
+  "private": true,
+  "description": "MCP server and client plugins for the Sclyp desktop video editor.",
+  "type": "module",
+  "homepage": "https://sclyp.app/mcp/",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node plugins/sclyp/server/server.mjs"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BlackOduvanchik/sclyp-mcp.git"
+  }
+}

@@ -1,0 +1,6 @@
+.claude-plugin/
+.mcp.json
+.mcpbignore
+mcp.json
+plugin.json
+skills/
