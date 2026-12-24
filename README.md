@@ -1,8 +1,8 @@
 # Sclyp MCP
 
-Sclyp MCP lets an AI agent edit video on your computer. It connects Claude, Codex, Cursor and other MCP clients to [Sclyp](https://sclyp.app/), a desktop video editor and screen recorder for Windows and macOS. You see every edit on a normal timeline, where you can change or undo it.
+Sclyp MCP lets an AI agent edit video in the Sclyp app on your computer. It connects Claude, Codex, Cursor and other MCP clients to [Sclyp](https://sclyp.app/), a desktop video editor and screen recorder for Windows and macOS. You see every edit on a normal timeline, where you can change or undo it.
 
-This repository holds only the MCP server and the client plugins. The Sclyp app is a separate download.
+This repository holds only the MCP server and the client plugins. They do nothing on their own: the Sclyp app must be installed and running. Get it at [sclyp.app](https://sclyp.app/).
 
 ## Requirements
 
@@ -13,7 +13,6 @@ This repository holds only the MCP server and the client plugins. The Sclyp app 
 The Sclyp app can also install a plugin for Claude Code and Codex, or create an extension for Claude Desktop, from **Settings → Application settings → Sclyp plugins**. Use either that plugin or this one, not both: each connection keeps its own project selection.
 
 ## Install
-
 
 ### Claude Code
 
@@ -26,7 +25,7 @@ Start a new session.
 
 ### Claude Desktop
 
-Download `sclyp.mcpb` from this repository's Releases page, open it in Claude Desktop and confirm the installation.
+Download `sclyp.mcpb` from the [Releases page](https://github.com/BlackOduvanchik/sclyp-mcp/releases), open it in Claude Desktop and confirm the installation.
 
 ### Codex
 
@@ -37,7 +36,7 @@ codex plugin add sclyp@sclyp
 
 Start a new local chat.
 
-### Cursor
+### Cursor and other MCP clients
 
 Clone this repository, then add the server to `~/.cursor/mcp.json` with the full path to your copy:
 
@@ -52,7 +51,7 @@ Clone this repository, then add the server to `~/.cursor/mcp.json` with the full
 }
 ```
 
-Other MCP clients take the same command over STDIO.
+On Windows, write the path with forward slashes, for example `C:/tools/sclyp-mcp/plugins/sclyp/server/server.mjs`. Other MCP clients that start a local server over STDIO use the same command and argument; the name and place of their settings file differ.
 
 ### Check the connection
 
@@ -78,8 +77,8 @@ Update the Sclyp app and this plugin together. A tool that is newer than your ap
 
 ## What stays on your computer
 
-- Footage, projects and finished files stay on your drive. Transcription, tracking and export run locally in Sclyp.
-- The server talks only to the Sclyp app on `127.0.0.1`. It has no analytics and downloads nothing.
+- Footage, projects and finished files stay on your drive. Transcription, tracking and export run locally in Sclyp. For some features the app first downloads a model.
+- The server talks only to the Sclyp app on `127.0.0.1`. The server has no analytics and downloads nothing.
 - Your agent receives the project details, transcripts and frames that it asks for, and may send them to its AI service. How that service keeps them depends on your account there.
 - `send_support_report` sends a message, and diagnostics if requested, to Sclyp support.
 - With MCP control on, the agent can edit and save projects without asking each time. Connect only an agent you trust.

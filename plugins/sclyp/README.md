@@ -10,10 +10,12 @@ This plugin connects your AI agent to Sclyp, a desktop video editor and screen r
 
 ## Install in Claude Code
 
+```bash
+claude plugin marketplace add BlackOduvanchik/sclyp-mcp
+claude plugin install sclyp@sclyp
+```
 
-```
-/plugin install sclyp --marketplace BlackOduvanchik/sclyp-mcp
-```
+Start a new session.
 
 Then ask the agent to call `get_status`. An answer with the Sclyp version means that the connection works.
 
