@@ -10,7 +10,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.114/sclyp.mcpb",
-      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "fileSha256": "cc50a6b4da29f3ad7b0cdb8bd32bc1b7765360c4d527a19e878f1866613ef8e7",
       "transport": { "type": "stdio" }
     }
   ]
