@@ -732,7 +732,7 @@ const PROSE_OVERRIDE = [
 ];
 /** Absolute or private paths: a drive letter, UNC, the home folder, AppData / %USERPROFILE%. */
 const PRIVATE_PATH = /(?:^|[\s"'`(=«])(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|~[\\/]|\/(?:Users|home)\/[^/\s]+\/)|%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEPATH)%|\bAppData[\\/]/u;
-/** A per-video output folder (`output/c0518w/…`): gone or moved after that video. */
+/** A per-video output folder (`output/<video>/…`): gone or moved after that video. */
 const OUTPUT_FOLDER = /(?:^|[\s"'`(=«\\/])output[\\/][^\\/\s]+[\\/]/u;
 /** A script file: runs outside Sclyp. */
 const SCRIPT_FILE = /\.(?:py|mjs|cjs|js|ts|ps1|sh|bat|cmd)\b/iu;

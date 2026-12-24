@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { BridgeClient, BridgeError } from "./bridge-client.mjs";
 import { TOOLS, hasOperationId, toolParams } from "./tools.mjs";
 
-const SERVER_VERSION = "0.1.0";
+const SERVER_VERSION = "0.5.114";
 const SUPPORTED_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 // A manual MCP registration can drive a running app, but has no installed launch target.
 const pluginLaunch = Boolean(process.env.SCLYP_APP_EXECUTABLE);
