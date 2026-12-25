@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "sclyp",
   "display_name": "Sclyp",
-  "version": "0.5.114",
+  "version": "0.5.115",
   "description": "Record your screen and edit local video projects with Sclyp.",
   "long_description": "Connects Claude Desktop to the Sclyp video editor and screen recorder running on the same computer. Requires the Sclyp app (https://sclyp.app/downloads/) with MCP control turned on in its settings.",
   "author": {

@@ -59,8 +59,14 @@ export const RECIPE_PREPARATIONS = ["auto", "clean", "full"];
 export const DEFAULT_RECIPE_BRIEF = { format: "auto", preparation: "auto" };
 /** A refused request or an unusable file, with a stable code. */
 export class RecipeError extends Error {
+    cause;
     code;
-    constructor(code, message) { super(message); this.code = code; this.name = "RecipeError"; }
+    constructor(code, message, cause) {
+        super(message);
+        this.cause = cause;
+        this.code = code;
+        this.name = "RecipeError";
+    }
 }
 const fail = (code, message) => { throw new RecipeError(code, message); };
 const bad = (message) => fail("INVALID_REQUEST", message);

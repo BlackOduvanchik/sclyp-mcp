@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sclyp",
-  "version": "0.5.114",
+  "version": "0.5.115",
   "description": "Record your screen and edit local video projects with Sclyp.",
   "author": {
     "name": "Sclyp",

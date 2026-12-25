@@ -6,7 +6,7 @@ This repository holds only the MCP server and the client plugins. They do nothin
 
 ## Requirements
 
-- [Sclyp](https://sclyp.app/downloads/) for Windows x64 or macOS on Apple Silicon, running on the same computer and under the same user account as your agent. Editing needs paid access: see [pricing](https://sclyp.app/pricing/).
+- [Sclyp](https://sclyp.app/downloads/) for Windows x64 or macOS 15 or later on Apple Silicon, running on the same computer and under the same user account as your agent. Editing needs paid access: see [pricing](https://sclyp.app/pricing/).
 - MCP control turned on in Sclyp: **Settings → Application settings**.
 - [Node.js](https://nodejs.org/) 22 or later. Claude Desktop brings its own.
 
@@ -59,7 +59,7 @@ Ask the agent: "Call get_status on Sclyp and tell me the version." If it reports
 
 ## Tools
 
-The server offers 207 tools. The main groups:
+The server offers 242 tools. The main groups:
 
 | Group | What the agent does | Examples |
 | --- | --- | --- |
@@ -71,7 +71,11 @@ The server offers 207 tools. The main groups:
 | Graphics and sound | Adds animated titles and sound effects, lowers music under speech | `motion_create`, `sfx_place`, `duck_music` |
 | Recipes | Reads your saved editing rules and applies them | `recipes_list`, `recipe_read`, `recipe_plan` |
 | Screen recording | Asks to record; you approve and pick the source in Sclyp | `recording_start`, `recording_result` |
+| Problems and undo | Explains a failed step and undoes one chosen edit | `diagnose`, `problem_action`, `read_journal`, `revert_edit` |
+| Drafts and calendar | Prepares local drafts of finished videos; you review them in Sclyp | `prepare_publication`, `list_publications` |
 | Review and export | Looks at frames, exports an MP4 and checks the file | `capture_frame`, `export_video`, `qa_file` |
+
+In Sclyp 0.5.115 you cannot sign in to YouTube, TikTok or Instagram, so the publishing tools upload nothing. Export an MP4 and upload it yourself.
 
 Update the Sclyp app and this plugin together. A tool that is newer than your app reports an error.
 

@@ -23,7 +23,8 @@ Then ask the agent to call `get_status`. An answer with the Sclyp version means 
 
 - It starts one local process, `node server/server.mjs`. The server has no npm dependencies and downloads nothing.
 - It connects only to the Sclyp app on `127.0.0.1`. The app writes the port and a one-run access key to a session file in its own data folder, and the server reads that file.
-- With the app closed, it can read your saved Sclyp recipes from the app's data folder. It never writes there.
+- With the app closed, it can read your saved Sclyp recipes and the record of the last app update from the app's data folder. It never writes there.
+- The publishing tools prepare drafts inside Sclyp. In Sclyp 0.5.115 you cannot sign in to YouTube, TikTok or Instagram, so nothing is uploaded.
 - Two checks, `audit_speech_cuts` and `find_screen_activity`, decode the files you name with FFmpeg on your computer. Install FFmpeg on `PATH` or set `SCLYP_FFMPEG` to its full path.
 - Your agent receives the project details, transcripts and frames that it asks for, and may send them to its AI service.
 - `send_support_report` sends a message, and diagnostics if requested, to Sclyp support through the app.

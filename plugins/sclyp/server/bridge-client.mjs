@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { connect } from "node:net";
 import { posix, win32 } from "node:path";
+import { ERRORS, REF, RETRIES } from "./lib/errors.generated.mjs";
+import { ADAPTER, CATALOG_HINT } from "./lib/catalog.generated.mjs";
+import { readUpdateJournal, updateReply, updateReceipt } from "./lib/update-journal.mjs";
 
 export const BRIDGE_PROTOCOL = 1;
 const HELLO_TIMEOUT_MS = 5_000;
@@ -12,15 +15,181 @@ const LOCAL_GRACE_MS = 5_000;
 const MAX_LINE_CHARS = 64 * 1024 * 1024;
 
 export class BridgeError extends Error {
-  constructor(code, message, causeCode) {
+  constructor(code, message, causeCode, detail) {
     super(typeof message === "string" && message.trim() ? message : "Sclyp rejected this request.");
     this.name = "BridgeError";
     this.code = code;
+    // The renderer projects this onto the closed error schema. Never stringify it as a whole.
+    if (detail) this.envelope = detail;
     if (((code === "UNAVAILABLE" || code === "UNSAVED_CHANGES") && causeCode === "PROJECT_PATH_REQUIRED") ||
         (code === "UNSAVED_CHANGES" && ["REELS_UPDATE_MissingOwners", "REELS_UPDATE_MONTAGE_STILL_MOUNTED", "NLE_UPDATE_REELS_STILL_MOUNTED"].includes(causeCode))) {
       this.causeCode = causeCode;
     }
   }
+}
+
+// Validate before the server observes the promise (also after cancellation).
+// Publication receipts can never be editor jobs or journal entries.
+const publicationStatuses = new Map([
+  ["publication.prepare", "draft"], ["publication.update", "draft"],
+  ["publication.requestReview", "needs_user_action"], ["publication.discard", "discarded"],
+  ["publication.prepareYouTubeTagUpdate", "needs_user_action"],
+  ["publication.prepareYouTubeThumbnailUpdate", "needs_user_action"],
+  ["publication.prepareYouTubeScheduleUpdate", "needs_user_action"],
+]);
+function boundedDetail(code, row) {
+  if (row?.v !== 1 || row.code !== code || typeof row.ref !== "string" || !REF.test(row.ref)) return;
+  const { ref, retry, retryAfterMs, mutation } = row;
+  const { text, severity, scope, class: category } = ERRORS[code];
+  if (!RETRIES.includes(retry) || !["unknown", "applied", "not_applied"].includes(mutation)
+    || (retry === "after_ms" && (!Number.isSafeInteger(retryAfterMs) || retryAfterMs < 1 || retryAfterMs > 86_400_000))) return { ref };
+  return { v: 1, code, ref, class: category, text, severity, scope, mutation, retry, actions: [],
+    ...(retry === "after_ms" && { retryAfterMs }) };
+}
+function publicationFailure(code, detail) {
+  if (typeof code === "string" && code.startsWith("PUBLISH_") && Object.hasOwn(ERRORS, code)) {
+    return new BridgeError(code, ERRORS[code].hint, undefined, boundedDetail(code, detail));
+  }
+  if (["EDITOR_NOT_READY", "EDITOR_CRASHED", "EDITOR_UNRESPONSIVE", "BUSY"].includes(code)) {
+    return new BridgeError(code, "Check the selected editor and try again when it is ready.");
+  }
+  // Never reflect native error details, provider responses or transport paths.
+  if (["TIMEOUT", "BRIDGE_DISCONNECTED", "BRIDGE_UNAVAILABLE", "BACKGROUND_TARGET_LOST", "BACKGROUND_TAKEN_OVER",
+    "EDITOR_DETACHED", "INVALID_REQUEST", "UNKNOWN_METHOD", "UNAVAILABLE"].includes(code)) {
+    return new BridgeError(code, "Check the selected editor and publication queue before retrying.");
+  }
+  return new BridgeError("PUBLISH_UNCERTAIN", "No valid receipt. Check the draft in Sclyp before retrying.");
+}
+// Existing editor calls keep their background envelope for older Sclyp
+// versions. Native-only calls never carry that envelope or an editor id.
+export function desktopPublication(method, params) {
+  return method?.startsWith("publicationDesk.") ||
+    (method === "publication.list" && params?.includeUndated !== undefined) ||
+    (["publication.prepare", "publication.coverCandidates"].includes(method) &&
+      (params?.folderId !== undefined || params?.fileId !== undefined));
+}
+export const accountPublicationRead = method => ["publication.list", "publication.status", "publication.listTargets"].includes(method);
+export const accountMethod = method => method === "account.status" || method === "account.refresh";
+export const updateMethod = method => ["update.status", "update.check", "update.install", "update.cancel"].includes(method);
+const deskId = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+const localId = id => typeof id === "string" && /^[A-Za-z0-9._:-]{1,120}$/.test(id);
+const displayName = name => typeof name === "string" && !!name && !/[\\/\p{Cc}]/u.test(name);
+const utcInstant = value => typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
+function deskFolders(rows) {
+  if (!Array.isArray(rows)) throw publicationFailure();
+  return rows.map(row => {
+    if (!deskId(row?.id) || !displayName(row?.name)) throw publicationFailure();
+    return { id: row.id, name: row.name };
+  });
+}
+// Project successful desktop receipts onto their public shape before late
+// results, logging or MCP formatting can observe them. Raw provider errors,
+// full paths, job receipts and unsolicited image data have no place here.
+function deskReply(method, params, value) {
+  switch (method) {
+    case "publicationDesk.access": {
+      const { agentEnabled, permissions, folders, capabilities } = value ?? {};
+      const { calendar, details, prepare, batch } = permissions ?? {};
+      const { youtube, tiktokInbox, tiktokDirect, maxBatchSize } = capabilities ?? {};
+      if (![agentEnabled, calendar, details, prepare, batch, youtube, tiktokInbox, tiktokDirect].every(v => typeof v === "boolean") ||
+          !Number.isSafeInteger(maxBatchSize) || maxBatchSize < 1 || maxBatchSize > 50) throw publicationFailure();
+      const instagram = {};
+      for (const key of ["instagramReels", "instagramTrials", "instagramLocalSchedule"]) {
+        if (capabilities[key] === undefined) continue; // Older desktops do not expose these keys.
+        if (typeof capabilities[key] !== "boolean") throw publicationFailure();
+        instagram[key] = capabilities[key];
+      }
+      return { agentEnabled, permissions: { calendar, details, prepare, batch },
+        folders: agentEnabled && prepare ? deskFolders(folders) : [],
+        capabilities: { youtube, tiktokInbox, tiktokDirect, ...instagram, maxBatchSize, settings: "Видео → Агент" } };
+    }
+    case "publicationDesk.requestAccess":
+      if (value?.requested === true && value.folderId === undefined) return { requested: true };
+      if (value?.requested === false && params.folderPath !== undefined && deskId(value.folderId))
+        return { requested: false, folderId: value.folderId };
+      break;
+    case "publicationDesk.folders":
+      return { folders: deskFolders(value?.folders) };
+    case "publicationDesk.files": {
+      const { folderId, files, truncated } = value ?? {};
+      if (!deskId(folderId) || folderId !== params.folderId || typeof truncated !== "boolean" ||
+          !Array.isArray(files) || files.length > (params.limit ?? 100) || (truncated && !files.length)) break;
+      return { folderId, files: files.map(file => {
+        if (file?.folderId !== folderId || !deskId(file.fileId) || !displayName(file.name) ||
+            !Number.isSafeInteger(file.bytes) || file.bytes < 0) throw publicationFailure();
+        return { folderId, fileId: file.fileId, name: file.name, bytes: file.bytes };
+      }), truncated };
+    }
+    case "publicationDesk.frame": {
+      const { data, mimeType } = value ?? {};
+      if (mimeType !== "image/jpeg" || typeof data !== "string" || data.length > 1_398_104) break;
+      const bytes = Buffer.from(data, "base64");
+      if (bytes.length < 4 || bytes.length > 1_048_576 || bytes.toString("base64") !== data ||
+          bytes.readUInt16BE() !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) break;
+      return { data, mimeType };
+    }
+    case "publicationDesk.orders": {
+      if (!Array.isArray(value?.orders)) break;
+      return { orders: value.orders.map(order => {
+        const { id, folderId, targetId, timeZone, expiresAt, items } = order ?? {};
+        if (!localId(id) || !deskId(folderId) || !localId(targetId) || !utcInstant(expiresAt) ||
+            typeof timeZone !== "string" || !/^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+){0,3}$/.test(timeZone) ||
+            !Array.isArray(items) || !items.length || items.length > 50) throw publicationFailure();
+        const seen = new Set();
+        return { id, folderId, targetId, timeZone, expiresAt, items: items.map(row => {
+          const { fileId, publishAt, draftId } = row ?? {};
+          if (!deskId(fileId) || seen.has(fileId) || !utcInstant(publishAt) ||
+              (draftId != null && !localId(draftId))) throw publicationFailure();
+          seen.add(fileId);
+          return { fileId, publishAt, ...(draftId != null && { draftId }) };
+        }) };
+      }) };
+    }
+    case "publicationDesk.runOrder":
+    case "publicationDesk.prepareBatch": {
+      if (!Array.isArray(value?.items) || value.items.length !== params.items?.length) break;
+      const seen = new Set(), drafts = new Set();
+      return { items: value.items.map(row => {
+        const { index, draftId, revision, publishAt, error } = row ?? {};
+        if (!Number.isSafeInteger(index) || index < 0 || index >= params.items.length || seen.has(index)) throw publicationFailure();
+        seen.add(index);
+        if (error !== undefined) {
+          // A YouTube order queues every authorized file in one transaction.
+          // Only local draft preparation supports per-file failures.
+          if (method === "publicationDesk.runOrder" || draftId !== undefined || revision !== undefined || typeof error !== "string" ||
+              !error.startsWith("PUBLISH_") || !Object.hasOwn(ERRORS, error)) throw publicationFailure();
+          return { index, error };
+        }
+        if (!localId(draftId) || drafts.has(draftId) || !Number.isSafeInteger(revision) || revision <= 0 ||
+            ((publishAt != null || method === "publicationDesk.runOrder") && !utcInstant(publishAt))) throw publicationFailure();
+        drafts.add(draftId);
+        return { index, draftId, revision, ...(publishAt != null && { publishAt }) };
+      }) };
+    }
+    case "publicationDesk.requestBatchReview":
+      if (localId(value?.batchId) && value.needsUserAction === true) return { batchId: value.batchId, needsUserAction: true };
+      break;
+  }
+  throw publicationFailure();
+}
+async function publicationReply(method, params, reply) {
+  let value;
+  try { value = await reply; }
+  catch (error) { throw error instanceof BridgeError ? publicationFailure(error.code, error.envelope) : publicationFailure(); }
+  if (value?.ok === false || value?.error) throw publicationFailure(value.code ?? value.error?.code, value.error ?? value);
+  if (method.startsWith("publicationDesk.")) return deskReply(method, params, value);
+  const status = publicationStatuses.get(method);
+  if (!status) return value;
+  const { draftId, revision } = value ?? {};
+  const expected = method === "publication.prepare" ? 1 : params.expectedRevision +
+    (method === "publication.requestReview" || method === "publication.discard" ? 0 : 1);
+  if (!localId(draftId) ||
+      (params.draftId !== undefined && params.draftId !== draftId) ||
+      !Number.isSafeInteger(revision) || revision <= 0 || revision !== expected || value.status !== status) {
+    throw publicationFailure();
+  }
+  return { draftId, revision, status };
 }
 
 const APP_IDENTIFIER = "app.sclyp.desktop";
@@ -105,12 +274,16 @@ export class BridgeClient {
   constructor({ sessionPath = defaultSessionPath(), log = () => {} } = {}) {
     this.sessionPath = sessionPath;
     this.log = log;
-    this.conn = null; // { socket, key, ready: Promise, pending: Map, app }
+    this.conn = null; // { socket, key, ready: Promise, pending: Map, appVersion? }
     this.nextId = 1;
     this.target = null;
     this.launching = null;
     this.selecting = false;
   }
+
+  // The measurement belongs to the running peer. Discovery can describe
+  // a previous installation, and the MCP adapter has its own version.
+  get appVersion() { return this.conn?.appVersion; }
 
   async start() {
     if (!this.launching) this.launching = this.#start().finally(() => { this.launching = null; });
@@ -138,16 +311,51 @@ export class BridgeClient {
     if (method === "bridge.status") {
       return this.#send(method, this.target ? { backgroundSessionId: this.target } : params, options);
     }
+    if (desktopPublication(method, params)) {
+      return publicationReply(method, params, this.#send(method, params, options));
+    }
+    if (updateMethod(method)) {
+      let result;
+      try { result = await this.#send(method, params, options); }
+      catch (error) {
+        const code = error instanceof BridgeError && Object.hasOwn(ERRORS, error.code) ? error.code : "INTERNAL";
+        if (method === "update.status" && ["BRIDGE_UNAVAILABLE","BRIDGE_DISCONNECTED"].includes(code))
+          return readUpdateJournal(appLocalDataDir());
+        // A code of a newer Sclyp counts only with the complete error of that code. Its message is never repeated.
+        if (code === "INTERNAL" && error.envelope) throw new BridgeError(error.code, undefined, undefined, error.envelope);
+        throw new BridgeError(code, ERRORS[code].hint);
+      }
+      try {
+        if (method === "update.install") return updateReceipt(result);
+        if (method === "update.cancel") return updateReceipt(result, params.attemptId);
+        return updateReply(result, method === "update.check");
+      }
+      catch { throw new BridgeError("INTERNAL", "Sclyp returned an incomplete update status."); }
+    }
+    if (accountMethod(method)) {
+      try { return await this.#send(method, params, options); }
+      catch (error) {
+        // Treat a mixed-version peer as untrusted. Do not reflect its free-form
+        // account text, identifiers or proposed recovery arguments.
+        const code = error instanceof BridgeError && Object.hasOwn(ERRORS, error.code)
+          ? error.code : "ACCOUNT_SERVICE_UNAVAILABLE";
+        const detail = boundedDetail(code, error?.envelope);
+        if (detail?.v === 1 && typeof error.envelope.hint === "string" && error.envelope.hint.endsWith(CATALOG_HINT))
+          detail.hint = ERRORS[code].hint + " " + CATALOG_HINT;
+        throw new BridgeError(code, ERRORS[code].hint, undefined, detail);
+      }
+    }
     if (method === "support.send" || method.startsWith("recording.") || method === "background.status" || method === "background.control") {
       return this.#send(method, params, options);
     }
-    if (this.selecting) throw new BridgeError("BACKGROUND_BUSY", "Wait for the current project selection to finish.");
+    if (this.selecting && !accountPublicationRead(method))
+      throw new BridgeError("BACKGROUND_BUSY", "Wait for the current project selection to finish.");
     if (method === "workspace.open" || method === "background.attach") {
       this.selecting = true;
       try {
         const { background, ...input } = params;
-        const scoped = background === true || method === "background.attach";
         const result = await this.#send(background === true ? "background.open" : method, input, options);
+        const scoped = background === true || method === "background.attach" || result?.background === true;
         if (scoped && (!result || typeof result.sessionId !== "string" || !result.sessionId.length)) {
           throw new BridgeError("BACKGROUND_TARGET_LOST", "The application did not confirm the selected background session.");
         }
@@ -159,8 +367,9 @@ export class BridgeClient {
         throw error;
       } finally { this.selecting = false; }
     }
-    if (this.target) return this.#send("background.request", { sessionId: this.target, method, params }, options);
-    return this.#send(method, params, options);
+    const reply = this.target ? this.#send("background.request", { sessionId: this.target, method, params }, options)
+      : this.#send(method, params, options);
+    return method.startsWith("publication.") ? publicationReply(method, params, reply) : reply;
   }
 
   /** Sends one bridge request; reconnects lazily when the socket closed or the app restarted. */
@@ -171,7 +380,7 @@ export class BridgeClient {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         conn.pending.delete(id);
-        reject(new BridgeError("TIMEOUT", `No response to ${method} within ${timeout} ms.`));
+        reject(new BridgeError("TIMEOUT", `No response to ${method} within ${timeout} ms.`, undefined, { params: { timeoutMs: timeout } }));
       }, timeout + LOCAL_GRACE_MS);
       conn.pending.set(id, { resolve, reject, timer });
       conn.socket.write(`${JSON.stringify({ id, method, params, timeoutMs: timeout })}\n`, (error) => {
@@ -206,7 +415,7 @@ export class BridgeClient {
     const socket = connect({ host: "127.0.0.1", port: session.port });
     socket.setEncoding("utf8");
     socket.setNoDelay(true);
-    const conn = { socket, key, pending: new Map(), app: null, ready: null };
+    const conn = { socket, key, pending: new Map(), ready: null };
     let helloDone = false, settleHello;
     conn.ready = new Promise((resolve, reject) => { settleHello = { resolve, reject }; });
     conn.ready.catch(() => {});
@@ -232,11 +441,15 @@ export class BridgeClient {
           const detail = message.error && message.error.message || "Hello rejected.";
           const error = new BridgeError(code, code === "UNAUTHORIZED"
             ? "The bridge session does not match the running app. Close any other copies of Sclyp, restart Sclyp and retry get_status."
-            : detail);
+            : detail, undefined, message.error);
           settleHello.reject(error);
           return fail(error);
         }
-        conn.app = message.app || null;
+        const version = message.app?.version;
+        if (typeof version === "string" && version.length <= 96 &&
+            /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
+          conn.appVersion = version;
+        }
         settleHello.resolve();
         return;
       }
@@ -245,7 +458,7 @@ export class BridgeClient {
       conn.pending.delete(message.id);
       clearTimeout(entry.timer);
       if (message.ok === true) entry.resolve(message.result);
-      else entry.reject(new BridgeError(message.error && message.error.code || "INTERNAL", message.error && message.error.message || "Bridge request failed.", message.error?.causeCode));
+      else entry.reject(new BridgeError(message.error && message.error.code || "INTERNAL", message.error && message.error.message || "Bridge request failed.", message.error?.causeCode, message.error));
     };
 
     let parts = [], partLength = 0;
@@ -266,7 +479,11 @@ export class BridgeClient {
       }
     });
     socket.on("connect", () => {
-      socket.write(`${JSON.stringify({ type: "hello", protocol: BRIDGE_PROTOCOL, token: session.token })}\n`);
+      const hello = {
+        type: "hello", protocol: BRIDGE_PROTOCOL, errorEnvelope: 1, token: session.token,
+        adapter: ADAPTER, client: this.declaredClient, clientName: this.clientName,
+      };
+      socket.write(JSON.stringify(hello) + "\n");
     });
     socket.on("error", (error) => {
       if (!helloDone && (error.code === "ECONNREFUSED" || error.code === "ECONNRESET")) {

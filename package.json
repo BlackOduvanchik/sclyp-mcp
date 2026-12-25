@@ -1,6 +1,6 @@
 {
   "name": "sclyp-mcp",
-  "version": "0.5.114",
+  "version": "0.5.115",
   "private": true,
   "description": "MCP server and client plugins for the Sclyp desktop video editor.",
   "type": "module",

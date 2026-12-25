@@ -3,14 +3,14 @@
   "name": "app.sclyp/sclyp",
   "title": "Sclyp",
   "description": "Edit local video and record the screen in the running Sclyp desktop app (Windows, macOS).",
-  "version": "0.5.114",
+  "version": "0.5.115",
   "websiteUrl": "https://sclyp.app/mcp/",
   "repository": { "url": "https://github.com/BlackOduvanchik/sclyp-mcp", "source": "github" },
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.114/sclyp.mcpb",
-      "fileSha256": "cc50a6b4da29f3ad7b0cdb8bd32bc1b7765360c4d527a19e878f1866613ef8e7",
+      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.115/sclyp.mcpb",
+      "fileSha256": "813b8043eceed122821f99e470ed9f24e7431035b180ce2c3add494fb14231d9",
       "transport": { "type": "stdio" }
     }
   ]
