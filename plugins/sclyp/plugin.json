@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sclyp",
-  "version": "0.5.115",
-  "description": "Record your screen and edit local video projects with Sclyp.",
+  "version": "0.5.117",
+  "description": "Record your screen, edit video, track objects and prepare posts in Sclyp on Windows or Mac.",
   "author": {
     "name": "Sclyp",
     "url": "https://sclyp.app/"
@@ -11,6 +11,8 @@
   "keywords": [
     "video-editor",
     "screen-recorder",
+    "object-tracking",
+    "publishing",
     "captions",
     "mcp"
   ],
@@ -18,8 +20,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Sclyp",
-        "shortDescription": "Edit local video projects with Sclyp",
-        "longDescription": "Connects the agent to the Sclyp video editor and screen recorder running on the same computer.",
+        "shortDescription": "Edit video, track objects and plan posts with Sclyp",
+        "longDescription": "Use Sclyp on this computer to record a demo, turn a stream into vertical clips, add captions, track objects, animate graphics and prepare posts for your review. In Sclyp, choose Settings → Application settings → Sclyp plugins → Codex. Start a new local chat to check the connection.",
         "developerName": "Sclyp",
         "category": "Productivity",
         "capabilities": [
@@ -32,8 +34,8 @@
         "composerIcon": "./assets/icon.png",
         "logo": "./assets/icon.png",
         "defaultPrompt": [
-          "Review my Sclyp timeline.",
-          "Edit a project in the background.",
+          "Check my Sclyp connection and tell me the version.",
+          "Track a moving object in my video and attach a label.",
           "Record an app demo in presentation mode."
         ]
       }

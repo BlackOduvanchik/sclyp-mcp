@@ -1307,7 +1307,7 @@ const publicationItems = items => ({ type: "array", minItems: 1, maxItems: 50, i
 export const DESKTOP_TOOLS = [
   ...APP_TOOLS,
   { name: "get_publication_access", method: "publicationDesk.access", readOnly: true, inputSchema: NO_ARGS,
-    description: "Read publishing permissions even when disabled. No editor required. Calendar grants times and details adds titles and statuses. Prepare permits shared MP4s and local drafts. Frames require both prepare and details. Batch plus prepare permits multi-file work, individual review requests and proposed edits. YouTube orders need all four grants, the shared folder, the channel and a matching order. MCP control is separate. For missing grants use request_publication_access." },
+    description: "Read publishing permissions even when disabled. No editor required. Calendar grants times and details adds titles and statuses. Prepare permits shared MP4s and local drafts. Frames require both prepare and details. Batch plus prepare permits multi-file work, individual review requests and proposed edits. YouTube orders need all four grants, the shared folder, the channel and a matching order. If capabilities.instagramPending is true, check access again after the first lookup. If instagramUnavailable is true, retry later. Neither means permission was denied. MCP control is separate. For missing grants use request_publication_access." },
   { name: "request_publication_access", method: "publicationDesk.requestAccess", mutation: true,
     inputSchema: obj({ operationId: publicationOperationId, permissions: { type: "array", minItems: 1,
       maxItems: publicationGrants.length, uniqueItems: true, items: { type: "string", enum: publicationGrants } },

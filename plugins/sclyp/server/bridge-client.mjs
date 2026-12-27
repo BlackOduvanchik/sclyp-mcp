@@ -95,7 +95,8 @@ function deskReply(method, params, value) {
       if (![agentEnabled, calendar, details, prepare, batch, youtube, tiktokInbox, tiktokDirect].every(v => typeof v === "boolean") ||
           !Number.isSafeInteger(maxBatchSize) || maxBatchSize < 1 || maxBatchSize > 50) throw publicationFailure();
       const instagram = {};
-      for (const key of ["instagramReels", "instagramTrials", "instagramLocalSchedule"]) {
+      for (const key of ["instagramReels", "instagramTrials", "instagramLocalSchedule",
+        "instagramPending", "instagramUnavailable"]) {
         if (capabilities[key] === undefined) continue; // Older desktops do not expose these keys.
         if (typeof capabilities[key] !== "boolean") throw publicationFailure();
         instagram[key] = capabilities[key];
