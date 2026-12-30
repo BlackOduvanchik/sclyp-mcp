@@ -1,8 +1,8 @@
 {
   "name": "sclyp",
   "displayName": "Sclyp",
-  "version": "0.5.117",
-  "description": "Record your screen, edit video, track objects and prepare posts in Sclyp on Windows or Mac.",
+  "version": "0.5.118",
+  "description": "Edit video, find recipes, compare results and prepare posts in Sclyp on Windows or Mac.",
   "author": {
     "name": "Sclyp",
     "url": "https://sclyp.app/"
@@ -13,6 +13,8 @@
     "screen-recorder",
     "object-tracking",
     "publishing",
+    "video-analytics",
+    "editing-recipes",
     "captions",
     "mcp"
   ],

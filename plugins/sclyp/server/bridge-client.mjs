@@ -7,6 +7,7 @@ import { posix, win32 } from "node:path";
 import { ERRORS, REF, RETRIES } from "./lib/errors.generated.mjs";
 import { ADAPTER, CATALOG_HINT } from "./lib/catalog.generated.mjs";
 import { readUpdateJournal, updateReply, updateReceipt } from "./lib/update-journal.mjs";
+import { analyticsReply } from "./lib/video-analytics.mjs";
 
 export const BRIDGE_PROTOCOL = 1;
 const HELLO_TIMEOUT_MS = 5_000;
@@ -19,7 +20,6 @@ export class BridgeError extends Error {
     super(typeof message === "string" && message.trim() ? message : "Sclyp rejected this request.");
     this.name = "BridgeError";
     this.code = code;
-    // The renderer projects this onto the closed error schema. Never stringify it as a whole.
     if (detail) this.envelope = detail;
     if (((code === "UNAVAILABLE" || code === "UNSAVED_CHANGES") && causeCode === "PROJECT_PATH_REQUIRED") ||
         (code === "UNSAVED_CHANGES" && ["REELS_UPDATE_MissingOwners", "REELS_UPDATE_MONTAGE_STILL_MOUNTED", "NLE_UPDATE_REELS_STILL_MOUNTED"].includes(causeCode))) {
@@ -28,8 +28,6 @@ export class BridgeError extends Error {
   }
 }
 
-// Validate before the server observes the promise (also after cancellation).
-// Publication receipts can never be editor jobs or journal entries.
 const publicationStatuses = new Map([
   ["publication.prepare", "draft"], ["publication.update", "draft"],
   ["publication.requestReview", "needs_user_action"], ["publication.discard", "discarded"],
@@ -53,21 +51,26 @@ function publicationFailure(code, detail) {
   if (["EDITOR_NOT_READY", "EDITOR_CRASHED", "EDITOR_UNRESPONSIVE", "BUSY"].includes(code)) {
     return new BridgeError(code, "Check the selected editor and try again when it is ready.");
   }
-  // Never reflect native error details, provider responses or transport paths.
   if (["TIMEOUT", "BRIDGE_DISCONNECTED", "BRIDGE_UNAVAILABLE", "BACKGROUND_TARGET_LOST", "BACKGROUND_TAKEN_OVER",
     "EDITOR_DETACHED", "INVALID_REQUEST", "UNKNOWN_METHOD", "UNAVAILABLE"].includes(code)) {
     return new BridgeError(code, "Check the selected editor and publication queue before retrying.");
   }
   return new BridgeError("PUBLISH_UNCERTAIN", "No valid receipt. Check the draft in Sclyp before retrying.");
 }
-// Existing editor calls keep their background envelope for older Sclyp
-// versions. Native-only calls never carry that envelope or an editor id.
 export function desktopPublication(method, params) {
   return method?.startsWith("publicationDesk.") ||
     (method === "publication.list" && params?.includeUndated !== undefined) ||
     (["publication.prepare", "publication.coverCandidates"].includes(method) &&
       (params?.folderId !== undefined || params?.fileId !== undefined));
 }
+export const draftDeliveries = new Map([
+  ["publicationDesk.publishInstagram", { label: "Instagram", grant: "instagramAutoPublish",
+    late: "queued an Instagram delivery. Check get_publication_status to verify publication" }],
+  ["publicationDesk.publishYouTube", { label: "YouTube", grant: "youtubeAutoPublish",
+    late: "queued a YouTube delivery. Check get_publication_status to verify the upload" }],
+  ["publicationDesk.sendTikTokInbox", { label: "TikTok Inbox", grant: "tiktokAutoInbox",
+    late: "queued a TikTok Inbox delivery. Check get_publication_status. The user still has to finish the post in TikTok" }],
+]);
 export const accountPublicationRead = method => ["publication.list", "publication.status", "publication.listTargets"].includes(method);
 export const accountMethod = method => method === "account.status" || method === "account.refresh";
 export const updateMethod = method => ["update.status", "update.check", "update.install", "update.cancel"].includes(method);
@@ -79,13 +82,19 @@ const utcInstant = value => typeof value === "string" &&
 function deskFolders(rows) {
   if (!Array.isArray(rows)) throw publicationFailure();
   return rows.map(row => {
-    if (!deskId(row?.id) || !displayName(row?.name)) throw publicationFailure();
-    return { id: row.id, name: row.name };
+    if (!deskId(row?.id) || !displayName(row?.name) || (row.covers !== undefined && typeof row.covers !== "boolean"))
+      throw publicationFailure();
+    return { id: row.id, name: row.name, ...(row.covers === undefined ? {} : { covers: row.covers }) };
   });
 }
-// Project successful desktop receipts onto their public shape before late
-// results, logging or MCP formatting can observe them. Raw provider errors,
-// full paths, job receipts and unsolicited image data have no place here.
+function checkedFrame(value, maxBytes = 1_048_576) {
+  const { data, mimeType } = value ?? {};
+  if (mimeType !== "image/jpeg" || typeof data !== "string" || data.length > 4 * Math.ceil(maxBytes / 3)) throw publicationFailure();
+  const bytes = Buffer.from(data, "base64");
+  if (bytes.length < 4 || bytes.length > maxBytes || bytes.toString("base64") !== data ||
+      bytes.readUInt16BE() !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) throw publicationFailure();
+  return { data, mimeType };
+}
 function deskReply(method, params, value) {
   switch (method) {
     case "publicationDesk.access": {
@@ -94,16 +103,22 @@ function deskReply(method, params, value) {
       const { youtube, tiktokInbox, tiktokDirect, maxBatchSize } = capabilities ?? {};
       if (![agentEnabled, calendar, details, prepare, batch, youtube, tiktokInbox, tiktokDirect].every(v => typeof v === "boolean") ||
           !Number.isSafeInteger(maxBatchSize) || maxBatchSize < 1 || maxBatchSize > 50) throw publicationFailure();
-      const instagram = {};
-      for (const key of ["instagramReels", "instagramTrials", "instagramLocalSchedule",
-        "instagramPending", "instagramUnavailable"]) {
-        if (capabilities[key] === undefined) continue; // Older desktops do not expose these keys.
+      const providerFlags = {};
+      for (const key of ["instagramReels", "instagramTrials", "instagramLocalSchedule", "instagramAutoPublish", "youtubeAutoPublish", "tiktokAutoInbox",
+        "instagramPending", "instagramUnavailable", "youtubePending", "youtubeUnavailable"]) {
+        if (capabilities[key] === undefined) continue;
         if (typeof capabilities[key] !== "boolean") throw publicationFailure();
-        instagram[key] = capabilities[key];
+        providerFlags[key] = capabilities[key];
       }
-      return { agentEnabled, permissions: { calendar, details, prepare, batch },
+      const grants = { calendar, details, prepare, batch };
+      for (const key of ["analytics", "mediaEvidence", "analyticsEdit", "instagramAutoPublish", "youtubeAutoPublish", "tiktokAutoInbox"]) {
+        if (permissions[key] === undefined) continue;
+        if (typeof permissions[key] !== "boolean") throw publicationFailure();
+        grants[key] = permissions[key];
+      }
+      return { agentEnabled, permissions: grants,
         folders: agentEnabled && prepare ? deskFolders(folders) : [],
-        capabilities: { youtube, tiktokInbox, tiktokDirect, ...instagram, maxBatchSize, settings: "Видео → Агент" } };
+        capabilities: { youtube, tiktokInbox, tiktokDirect, ...providerFlags, maxBatchSize, settings: "Видео → Агент" } };
     }
     case "publicationDesk.requestAccess":
       if (value?.requested === true && value.folderId === undefined) return { requested: true };
@@ -122,13 +137,16 @@ function deskReply(method, params, value) {
         return { folderId, fileId: file.fileId, name: file.name, bytes: file.bytes };
       }), truncated };
     }
-    case "publicationDesk.frame": {
-      const { data, mimeType } = value ?? {};
-      if (mimeType !== "image/jpeg" || typeof data !== "string" || data.length > 1_398_104) break;
-      const bytes = Buffer.from(data, "base64");
-      if (bytes.length < 4 || bytes.length > 1_048_576 || bytes.toString("base64") !== data ||
-          bytes.readUInt16BE() !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) break;
-      return { data, mimeType };
+    case "publicationDesk.frame":
+      return checkedFrame(value);
+    case "publicationDesk.publishInstagram":
+    case "publicationDesk.publishYouTube":
+    case "publicationDesk.sendTikTokInbox": {
+      const { draftId, revision, deliveryIds, queued } = value ?? {};
+      if (!localId(draftId) || draftId !== params.draftId || queued !== true ||
+          !Number.isSafeInteger(revision) || revision !== params.expectedRevision + 1 ||
+          !Array.isArray(deliveryIds) || deliveryIds.length !== 1 || !localId(deliveryIds[0])) break;
+      return { draftId, revision, deliveryIds, queued };
     }
     case "publicationDesk.orders": {
       if (!Array.isArray(value?.orders)) break;
@@ -156,8 +174,6 @@ function deskReply(method, params, value) {
         if (!Number.isSafeInteger(index) || index < 0 || index >= params.items.length || seen.has(index)) throw publicationFailure();
         seen.add(index);
         if (error !== undefined) {
-          // A YouTube order queues every authorized file in one transaction.
-          // Only local draft preparation supports per-file failures.
           if (method === "publicationDesk.runOrder" || draftId !== undefined || revision !== undefined || typeof error !== "string" ||
               !error.startsWith("PUBLISH_") || !Object.hasOwn(ERRORS, error)) throw publicationFailure();
           return { index, error };
@@ -171,15 +187,61 @@ function deskReply(method, params, value) {
     case "publicationDesk.requestBatchReview":
       if (localId(value?.batchId) && value.needsUserAction === true) return { batchId: value.batchId, needsUserAction: true };
       break;
+    default:
+      try { return analyticsReply(method, params, value, checkedFrame); }
+      catch { throw publicationFailure(); }
   }
   throw publicationFailure();
 }
+const instagramStages = new Set(["validate", "openLink", "uploadCover", "uploadPart", "completeUpload",
+  "createContainer", "directUpload", "containerStatus", "publish"]);
+const statusDetails = new Set(["missing", "null", "empty", "numeric", "textWithCode", "textWithoutCode", "unrecognizedText", "unexpectedType"]);
+const instagramReasons = new Set(["downloadTimeout", "downloadFailed", "unsupportedFormat", "uploadFailed", "notReady", "accountRestricted"]);
+const readStates = new Set(["none", "head", "partial", "complete", "interrupted", "failed", "unknown"]);
+const mediaWarnings = new Set(["sizeAbove300MB", "videoBitrateAbove25Mbps", "audioBitrateAbove128Kbps", "editList", "moovAfterMedia"]);
+
+function safeInstagramDiagnostic(raw) {
+  if (!instagramStages.has(raw?.stage)) return;
+  const result = { stage: raw.stage };
+  if (Number.isInteger(raw.httpStatus) && raw.httpStatus >= 100 && raw.httpStatus <= 599) result.httpStatus = raw.httpStatus;
+  for (const key of ["metaCode", "metaSubcode"]) {
+    if (Number.isInteger(raw[key]) && raw[key] >= -2147483648 && raw[key] <= 2147483647) result[key] = raw[key];
+  }
+  if (typeof raw.isTransient === "boolean") result.isTransient = raw.isTransient;
+  if (["ERROR", "EXPIRED"].includes(raw.containerStatus)) result.containerStatus = raw.containerStatus;
+  if (statusDetails.has(raw.statusDetail)) result.statusDetail = raw.statusDetail;
+  if (instagramReasons.has(raw.reason)) result.reason = raw.reason;
+  const reads = {};
+  for (const key of ["video", "cover"]) if (readStates.has(raw.reads?.[key])) reads[key] = raw.reads[key];
+  if (Object.keys(reads).length) result.reads = reads;
+  const media = raw.media;
+  if (Number.isSafeInteger(media?.sizeBytes) && media.sizeBytes > 0) {
+    const file = { sizeBytes: media.sizeBytes };
+    for (const key of ["videoBitrateBps", "audioBitrateBps"]) {
+      if (Number.isSafeInteger(media[key]) && media[key] > 0) file[key] = media[key];
+    }
+    for (const key of ["hasEditList", "moovAtFront"]) if (typeof media[key] === "boolean") file[key] = media[key];
+    if (Array.isArray(media.warnings)) file.warnings = [...new Set(media.warnings.filter(w => mediaWarnings.has(w)))];
+    result.media = file;
+  }
+  return result;
+}
+
 async function publicationReply(method, params, reply) {
   let value;
   try { value = await reply; }
   catch (error) { throw error instanceof BridgeError ? publicationFailure(error.code, error.envelope) : publicationFailure(); }
   if (value?.ok === false || value?.error) throw publicationFailure(value.code ?? value.error?.code, value.error ?? value);
   if (method.startsWith("publicationDesk.")) return deskReply(method, params, value);
+  if (method === "publication.status" && Array.isArray(value?.deliveries)) {
+    for (const row of value.deliveries) {
+      if (!row || !Object.hasOwn(row, "instagramDiagnostic")) continue;
+      const safe = row.provider === "instagram" && ["failed", "uncertain"].includes(row.status)
+        && safeInstagramDiagnostic(row.instagramDiagnostic);
+      if (safe) row.instagramDiagnostic = safe;
+      else delete row.instagramDiagnostic;
+    }
+  }
   const status = publicationStatuses.get(method);
   if (!status) return value;
   const { draftId, revision } = value ?? {};
@@ -208,7 +270,6 @@ export function defaultSessionPath(env = process.env, platform = process.platfor
 
 export const clampTimeout = (value) => Math.min(600_000, Math.max(1_000, Number.isFinite(value) ? Math.round(value) : DEFAULT_TIMEOUT_MS));
 
-// These messages can reach a model. Keep the local user directory and session details private.
 function unavailable(detail) {
   return new BridgeError("BRIDGE_UNAVAILABLE",
     `${detail} Sclyp is not running or its agent bridge is disabled. Start Sclyp and turn on Settings → Application settings → ` +
@@ -232,9 +293,6 @@ async function readSession(sessionPath) {
   return { text, session };
 }
 
-// Plugin activation never starts the editor. Only the separate start_sclyp
-// tool may start the adjacent, installed application, following an explicit
-// opt-in in Sclyp. No tool argument supplies a path, URL, command or flag.
 export async function launchTarget({ env = process.env, platform = process.platform,
     resources = fileURLToPath(new URL("../", import.meta.url)), sessionPath = defaultSessionPath(env, platform) } = {}) {
   const denied = () => new BridgeError("LAUNCH_NOT_ALLOWED", "Enable MCP control and allow launch from plugins in Sclyp settings, then use the installed plugin.");
@@ -260,8 +318,6 @@ export async function launchTarget({ env = process.env, platform = process.platf
 }
 
 function spawnSclyp({ file, args }) {
-  // Keep the server's STDIO private. No shell and no inherited MCP session
-  // override, editor startup request, or plugin-only settings in the child.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(SCLYP_|TAURI_|NODE_OPTIONS$|NODE_PATH$)/i.test(key)));
   return new Promise((resolve, reject) => {
@@ -275,15 +331,13 @@ export class BridgeClient {
   constructor({ sessionPath = defaultSessionPath(), log = () => {} } = {}) {
     this.sessionPath = sessionPath;
     this.log = log;
-    this.conn = null; // { socket, key, ready: Promise, pending: Map, appVersion? }
+    this.conn = null;
     this.nextId = 1;
     this.target = null;
     this.launching = null;
     this.selecting = false;
   }
 
-  // The measurement belongs to the running peer. Discovery can describe
-  // a previous installation, and the MCP adapter has its own version.
   get appVersion() { return this.conn?.appVersion; }
 
   async start() {
@@ -304,11 +358,11 @@ export class BridgeClient {
     throw new BridgeError("LAUNCH_TIMEOUT", "Sclyp was launched but did not confirm a bridge connection. Check MCP control in Settings.");
   }
 
-  // The target is bound to this MCP server, never to the globally active window.
-  // Retain it over socket/session changes. A lost connection requires explicit
-  // background_attach; a stale command must not be replayed in the main editor.
   async request(method, params = {}, options = {}) {
     if (method === "bridge.start") return this.start();
+    if (["recipeShop.search","recipeShop.detail","recipeShop.author"].includes(method)) {
+      return this.#send(method, params, options);
+    }
     if (method === "bridge.status") {
       return this.#send(method, this.target ? { backgroundSessionId: this.target } : params, options);
     }
@@ -322,7 +376,6 @@ export class BridgeClient {
         const code = error instanceof BridgeError && Object.hasOwn(ERRORS, error.code) ? error.code : "INTERNAL";
         if (method === "update.status" && ["BRIDGE_UNAVAILABLE","BRIDGE_DISCONNECTED"].includes(code))
           return readUpdateJournal(appLocalDataDir());
-        // A code of a newer Sclyp counts only with the complete error of that code. Its message is never repeated.
         if (code === "INTERNAL" && error.envelope) throw new BridgeError(error.code, undefined, undefined, error.envelope);
         throw new BridgeError(code, ERRORS[code].hint);
       }
@@ -336,8 +389,6 @@ export class BridgeClient {
     if (accountMethod(method)) {
       try { return await this.#send(method, params, options); }
       catch (error) {
-        // Treat a mixed-version peer as untrusted. Do not reflect its free-form
-        // account text, identifiers or proposed recovery arguments.
         const code = error instanceof BridgeError && Object.hasOwn(ERRORS, error.code)
           ? error.code : "ACCOUNT_SERVICE_UNAVAILABLE";
         const detail = boundedDetail(code, error?.envelope);
@@ -363,7 +414,6 @@ export class BridgeClient {
         this.target = scoped ? result.sessionId : null;
         return result;
       } catch (error) {
-        // An ambiguous reply is never permission to operate on another project.
         if (!this.target && (method === "background.attach" || params.background)) this.target = "unconfirmed";
         throw error;
       } finally { this.selecting = false; }
@@ -373,7 +423,6 @@ export class BridgeClient {
     return method.startsWith("publication.") ? publicationReply(method, params, reply) : reply;
   }
 
-  /** Sends one bridge request; reconnects lazily when the socket closed or the app restarted. */
   async #send(method, params, { timeoutMs } = {}) {
     const timeout = clampTimeout(timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const conn = await this.#connection();
@@ -455,7 +504,7 @@ export class BridgeClient {
         return;
       }
       const entry = message && conn.pending.get(message.id);
-      if (!entry) return; // late or unknown id
+      if (!entry) return;
       conn.pending.delete(message.id);
       clearTimeout(entry.timer);
       if (message.ok === true) entry.resolve(message.result);

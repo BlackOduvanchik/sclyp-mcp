@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "sclyp",
   "display_name": "Sclyp",
-  "version": "0.5.117",
-  "description": "Record your screen, edit video, track objects and prepare posts in Sclyp on Windows or Mac.",
-  "long_description": "Use Claude Desktop to edit in Sclyp on this computer. Cut clips, add captions, track moving objects and draft social posts for review. Install the Sclyp desktop app and enable MCP control. For ChatGPT, choose Codex inside Sclyp. See https://sclyp.app/plugins/ for all connections.",
+  "version": "0.5.118",
+  "description": "Edit video, find recipes, compare results and prepare posts in Sclyp on Windows or Mac.",
+  "long_description": "Use Claude Desktop with the Sclyp app on this computer. Record your screen, edit clips, add captions, track objects and find editing recipes. Choose channels to compare in Video → Agent. Review uploads in Sclyp or grant separate permissions for specific destinations. Enable MCP control in Sclyp to connect.",
   "author": {
     "name": "Sclyp",
     "url": "https://sclyp.app/"
@@ -30,6 +30,8 @@
     "screen-recorder",
     "object-tracking",
     "publishing",
+    "video-analytics",
+    "editing-recipes",
     "captions"
   ],
   "privacy_policies": [

@@ -1,13 +1,13 @@
 export const RECIPE_ITEM_TYPES = ["step", "check", "propose", "gate", "default", "ban", "asset"];
 export const RECIPE_STATUSES = ["confirmed", "draft", "superseded", "retired"];
-/** What a default read returns: confirmed items and drafts (flagged by their status). */
 export const RECIPE_ACTIVE_STATUSES = ["confirmed", "draft"];
 export const RECIPE_EVIDENCE_KINDS = ["frame", "file", "revision", "tool", "quote", "note"];
 export const RECIPE_LINK_KINDS = ["mcp-tool", "motion-template", "caption-preset", "sound", "scene-layout", "voice-preset", "recipe", "memory", "external"];
-/** `quote`: an agent may confirm an item with the user's verbatim quote; `ui-only`: only the user confirms (in Sclyp). */
 export const RECIPE_CONFIRM_POLICIES = ["quote", "ui-only"];
 export const RECIPE_COMMON_SLUG = "common";
-export const RECIPE_LEGACY_TOPICS = [];
+export const RECIPE_LEGACY_TOPICS = ["obs-banner", "reels-anime-guide", "reels-anime-stream-guide", "reels-anime-turbo", "reels-anime-vtuber",
+    "reels-delta-vtuber", "reels-en-cartoon-dub", "reels-process-meditative", "reels-screenwriter", "reels-social-posts-en", "reels-talking-head",
+    "youtube-talking-head", "youtube-tutorial-oksi"];
 export const RECIPE_DEFAULT_STAGES = [
     { id: "prepare", title: "Подготовка", order: 0 }, { id: "proposal", title: "Анализ и предложение", order: 1 },
     { id: "edit", title: "Монтаж", order: 2 }, { id: "voice", title: "Звук и голос", order: 3 },
@@ -32,8 +32,6 @@ const TAG_PATTERN = /^[\p{Ll}\p{N}][\p{Ll}\p{N}-]{0,31}$/u;
 const PARAM_KEY_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
 const DATE_PATTERN = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
-/** Suppress only complete and intact packed Studio layouts in human-readable
- * views. Keep every parameter in JSON and in the effective item hash. */
 export function studioLayoutDigest(params, requireTechnique = true) {
     if (!params || (requireTechnique && (!params["tech.group"] || !params["tech.variant"])))
         return null;
@@ -57,7 +55,6 @@ function readableParamKeys(params) {
 export const RECIPE_FORMATS = ["auto", "talking-head", "longform", "tutorial", "process", "atmosphere", "highlights"];
 export const RECIPE_PREPARATIONS = ["auto", "clean", "full"];
 export const DEFAULT_RECIPE_BRIEF = { format: "auto", preparation: "auto" };
-/** A refused request or an unusable file, with a stable code. */
 export class RecipeError extends Error {
     cause;
     code;
@@ -74,9 +71,7 @@ const broken = (message) => fail("RECIPE_INVALID", message);
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const chars = (text) => Array.from(text).length;
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u;
-// eslint-disable-next-line no-control-regex
 const CONTROL_LINE = /[\u0000-\u001f\u007f-\u009f]/u;
 function exactKeys(value, path, required, optional = [], fault = bad) {
     if (!isRecord(value))
@@ -90,9 +85,7 @@ function exactKeys(value, path, required, optional = [], fault = bad) {
                 fault(`${path} has an unknown key: ${key.slice(0, 64)}`);
     return value;
 }
-/** The parsed object of a stored file with its unknown keys kept (requests have none: `exactKeys` refused them). */
 const withUnknown = (parsed, raw, required, optional = []) => keepUnknown(parsed, raw, [...required, ...optional]);
-/** A string of `min…max` characters without control characters (`multiline`: line breaks and tabs allowed). */
 function text(value, path, max, options = {}) {
     const fault = options.fault ?? bad;
     const min = options.min ?? 1;
@@ -126,7 +119,6 @@ const unique = (values, path, fault = bad) => {
     }
 };
 const isoTime = (value, path, fault = bad) => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value)) ? value : fault(`${path} must be an ISO date-time`);
-/** Same text whatever the key order (hashes and comparisons). */
 export function recipeCanonicalJson(value) {
     if (Array.isArray(value))
         return `[${value.map(recipeCanonicalJson).join(",")}]`;
@@ -148,7 +140,6 @@ function compact(value) {
 }
 const KEPT = Symbol("sclyp.recipe.kept");
 function keptOf(value) { return typeof value === "object" && value !== null ? value[KEPT] : undefined; }
-/** Attaches the keys of `raw` outside `known` (and links of unknown kinds) to `parsed`. */
 function keepUnknown(parsed, raw, known, links = []) {
     const keys = [];
     let anchor = null;
@@ -164,15 +155,12 @@ function keepUnknown(parsed, raw, known, links = []) {
     parsed[KEPT] = kept;
     return parsed;
 }
-/** `next` carries what a newer Sclyp wrote on `previous` (an edit rebuilt the object). */
 function carryUnknown(next, previous) {
     const kept = keptOf(previous);
     if (kept && !keptOf(next))
         next[KEPT] = kept;
     return next;
 }
-/** `ordered` (the object's known keys in file order) with the kept keys back after the key they followed, and kept links
- * back at their index; a key whose anchor is gone goes last. */
 function restoreUnknown(ordered, kept) {
     if (!kept)
         return ordered;
@@ -198,7 +186,6 @@ function restoreUnknown(ordered, kept) {
             setOwn(result, key, value);
     return result;
 }
-/** A value as a file holds it: what a newer Sclyp wrote put back, at every depth. */
 function fileValue(value) {
     if (Array.isArray(value))
         return value.map(fileValue);
@@ -211,7 +198,6 @@ function fileValue(value) {
     return restoreUnknown(out, keptOf(value));
 }
 export const recipeUnknownKeys = (value) => [...(keptOf(value)?.keys ?? []).map(([, key]) => key), ...(keptOf(value)?.links?.length ? ["links"] : [])];
-/** SHA-256 of the UTF-8 bytes of `input`, lowercase hex (pure: the same in the editor and the MCP server). */
 export function recipeSha256(input) {
     const bytes = [];
     for (const symbol of input) {
@@ -274,7 +260,6 @@ export function recipeSha256(input) {
     }
     return h.map(value => value.toString(16).padStart(8, "0")).join("");
 }
-// ─── file shapes ──────────────────────────────────────────────────────────────────────────────────────────────────
 function parseAuthor(value, path, fault = bad) {
     if (!isRecord(value))
         return fault(`${path} must be an object`);
@@ -354,11 +339,9 @@ function parseStoredLinks(value, path, fault) {
     }, fault);
     return { links, unknown };
 }
-/** `slug#itemId` of an item in another recipe of the chain. */
 const ITEM_REF_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}#[a-z0-9][a-z0-9._-]{0,63}$/;
 const ITEM_KEYS = ["id", "rev", "type", "stage", "order", "text", "links", "source", "status", "supersedes", "createdAt", "updatedAt"];
 const ITEM_OPTIONAL = ["section", "reason", "params", "check", "confirmedVia", "confirmation", "supersededBy", "overrides", "retiredReason", "needsReview"];
-/** A stored item (file shape, canonical key order). */
 function parseItem(value, path, fault = broken) {
     const item = exactKeys(value, path, ITEM_KEYS, ITEM_OPTIONAL, fault);
     const status = oneOf(item.status, `${path}.status`, RECIPE_STATUSES, fault);
@@ -402,7 +385,6 @@ const parseLegacySlugs = (value, path, fault = bad) => {
     return slugs;
 };
 const RECIPE_KEYS = ["schema", "id", "slug", "title", "description", "folderId", "extends", "tags", "legacySlugs", "stages", "items", "revision", "createdAt", "updatedAt", "archived"];
-/** A recipe file's JSON (a UTF-8 BOM is fine); `id` must be the file's. Fails RECIPE_INVALID. */
 export function parseRecipeText(source, id) {
     let value;
     try {
@@ -424,7 +406,6 @@ function parseRecipeValue(value, id) {
     const items = list(recipe.items, "recipe.items", RECIPE_LIMITS.items, (item, at) => parseItem(item, at, fault), fault);
     unique(items.map(item => item.id), "recipe.items", fault);
     const legacySlugs = parseLegacySlugs(recipe.legacySlugs, "recipe.legacySlugs", fault);
-    // A mark of a name that is no longer an alias (a hand edit) is dropped, never a reason to refuse the file.
     const autoLegacySlugs = recipe.autoLegacySlugs === undefined ? [] : parseLegacySlugs(recipe.autoLegacySlugs, "recipe.autoLegacySlugs", fault).filter(slug => legacySlugs.includes(slug));
     const agentLegacySlugs = recipe.agentLegacySlugs === undefined ? [] : parseLegacySlugs(recipe.agentLegacySlugs, "recipe.agentLegacySlugs", fault).filter(slug => legacySlugs.includes(slug) && !autoLegacySlugs.includes(slug));
     return withUnknown({
@@ -440,7 +421,6 @@ function parseRecipeValue(value, id) {
         archived: flag(recipe.archived, "recipe.archived", fault),
     }, recipe, RECIPE_KEYS, ["autoLegacySlugs", "agentLegacySlugs"]);
 }
-/** The recipe file text: pretty JSON (2 spaces), stable key order, a final line break. */
 export const serializeRecipe = (recipe) => `${JSON.stringify(orderedRecipe(recipe), null, 2)}\n`;
 export function assertRecipeWritable(recipe, tooLarge = "The recipe would exceed 1 MiB") {
     const text = serializeRecipe(recipe);
@@ -497,8 +477,6 @@ export function parseRecipeFoldersText(source) {
 export const serializeRecipeFolders = (folders) => `${JSON.stringify(restoreUnknown(compact({ version: 1, revision: folders.revision, confirmPolicy: folders.confirmPolicy,
     folders: folders.folders.map(folder => restoreUnknown({ id: folder.id, name: folder.name, parentId: folder.parentId, order: folder.order }, keptOf(folder))) }), keptOf(folders)), null, 2)}\n`;
 const EMPTY_FOLDERS = { version: 1, revision: 0, folders: [] };
-/** The store as native (or the MCP server's file reader) read it. A recipe file that cannot be used is listed in
- * `unreadable` with why, never hides the others; a broken folders file fails (RECIPE_INVALID). */
 export function loadRecipeStore(files) {
     const unreadable = [...(files.unreadable ?? [])];
     const recipes = [];
@@ -512,8 +490,6 @@ export function loadRecipeStore(files) {
             unreadable.push({ id: file.id, error: error.message });
         }
     }
-    // Two recipes with one slug (two windows created it at once): the one created first keeps it, whatever the file order; the
-    // other is a `duplicate` — listed as unreadable with how to fix it, and addressable by its id for a renaming meta op.
     const slugs = new Map();
     for (const entry of [...recipes].sort((a, b) => a.recipe.createdAt.localeCompare(b.recipe.createdAt) || (a.recipe.id < b.recipe.id ? -1 : 1))) {
         if (!slugs.has(entry.recipe.slug))
@@ -528,8 +504,6 @@ export function loadRecipeStore(files) {
         recipes: usable, unreadable, duplicates };
 }
 export const recipeConfirmPolicy = (store) => store.folders.confirmPolicy ?? "quote";
-// ─── lookup and effective resolution ─────────────────────────────────────────────────────────────────────────────
-/** A recipe by slug (preferred) or id. NOT_FOUND names the slugs there are. */
 export function recipeEntry(store, handle) {
     const found = store.recipes.find(entry => entry.recipe.slug === handle) ?? store.recipes.find(entry => entry.recipe.id === handle)
         ?? store.duplicates?.find(entry => entry.recipe.id === handle);
@@ -568,10 +542,7 @@ function resolutionChain(store, leaf, admitDuplicates = false) {
     return common && !chain.some(recipe => recipe.id === common.id) ? [common, ...chain] : chain;
 }
 const isActive = (item) => RECIPE_ACTIVE_STATUSES.includes(item.status);
-/** The key an item takes in the effective recipe: its own id, or the id of the parent item it overrides. */
 const overrideKey = (item) => item.overrides ? item.overrides.slice(item.overrides.indexOf("#") + 1) : item.id;
-/** A normal preparation default keeps the file readable by older Sclyp and follows inheritance,
- * retirement, history and JSON/Markdown export. Media-specific decisions never enter this rule. */
 const BRIEF_ID = "sclyp.studio.source";
 function parseBrief(value) {
     const raw = exactKeys(value, "brief", ["format", "preparation"]);
@@ -594,12 +565,6 @@ export function recipeBrief(store, recipe) {
     const preparation = RECIPE_PREPARATIONS.find(p => p === item.params?.sourcePreparation) ?? "auto";
     return { format, preparation };
 }
-/** The recipe after inheritance. Walking root → leaf, a child item with the same id (or `overrides: "slug#id"`) replaces the
- * inherited one whatever its status: a retired override hides it, and a superseded one stays hidden (a child that superseded
- * its own override never brings the parent's old rule back). Items keep their stage order (the leaf's stage order first),
- * inherited before own within a stage. `effectiveHash` (the checklist binding key) = SHA-256 over the active items' operational
- * hashes (`recipeOperationalItem`), so only a change of what an item asks moves it. */
-/** The walk of `effectiveRecipe`: per effective key the item that wins (root → leaf; the rules are documented there). */
 function effectiveEntries(chain) {
     const items = new Map();
     chain.forEach((link, depth) => {
@@ -641,10 +606,7 @@ export function effectiveRecipe(store, handle) {
 }
 export const recipeOperationalItem = (item) => compact({ id: item.id, type: item.type, stage: item.stage, text: item.text, reason: item.reason,
     params: item.params, check: item.check, links: item.links });
-/** SHA-256 over the per-item hashes (key = the item's effective key), independent of order. */
 export const recipeEffectiveHash = (itemHashes) => recipeSha256(recipeCanonicalJson(Object.keys(itemHashes).sort().map(key => [key, itemHashes[key]])));
-/** Keys whose operational content differs between two `itemHashes` (added, removed or changed); empty exactly when the
- * effective hashes are equal. */
 export const recipeChangedKeys = (bound, latest) => [...new Set([...Object.keys(bound), ...Object.keys(latest)])].filter(key => bound[key] !== latest[key]).sort();
 const folderPath = (store, folderId) => {
     const names = [];
@@ -666,7 +628,6 @@ export function parseRecipesListParams(input) {
         tag: params.tag === undefined ? undefined : matching(params.tag, "tag", TAG_PATTERN),
         includeArchived: params.includeArchived === undefined ? undefined : flag(params.includeArchived, "includeArchived") });
 }
-/** recipes_list: the folder tree and every recipe with what an agent picks by (description, tags, counts of its own items). */
 export function recipesListResult(store, params) {
     const within = (folderId) => {
         if (params.folderId === undefined)
@@ -706,7 +667,6 @@ export function parseRecipeReadParams(input) {
         offset: params.offset === undefined ? undefined : integer(params.offset, "offset", 0, RECIPE_LIMITS.items),
         limit: params.limit === undefined ? undefined : integer(params.limit, "limit", 1, RECIPE_LIMITS.readLimit) });
 }
-/** recipe_read: the effective recipe (active items by default), filtered and paged, as items or compact text. */
 export function recipeReadResult(store, params) {
     const effective = effectiveRecipe(store, params.recipe);
     const recipe = effective.recipe;
@@ -727,27 +687,21 @@ export function recipeReadResult(store, params) {
     return params.format === "text" ? { ...head, text: renderRecipeText(effective, page, folderPath(store, recipe.folderId)) } : { ...head, items: page };
 }
 export const RECIPE_LINT_CODES = ["ref-unknown", "prose-override", "path-fragile", "draft-size", "param-conflict"];
-/** A draft longer than this reads as a note, not a rule. */
 export const RECIPE_LINT_DRAFT_CHARS = 600;
-/** More own drafts than this: the user has a long review queue. */
 export const RECIPE_LINT_DRAFT_COUNT = 40;
 const PROSE_OVERRIDE = [
     /не\s+действу/iu, /не\s+применя/iu, /переопредел/iu, /отменя(?:ет|ется|ют)(?=$|[^\p{L}\p{N}])/iu, /вместо\s+(?:правила|пункта|общего|родительск|основного)/iu,
     /\boverrid(?:e|es|ing)\s+(?:the|rule|item)/iu, /\binstead\s+of\s+(?:the\s+)?(?:rule|item|parent|common)/iu, /\bdoes(?:\s+not|n['’]t)\s+apply\b/iu,
     /(?:^|[^\p{L}\p{N}])(?:замен|отмен|перекрыва|replac|supersed|overrid)\p{L}*\s+(?:(?:правило|пункт|the\s+rule|rule|item)\s+)?[a-z0-9][a-z0-9-]{1,63}#[a-z0-9][a-z0-9._-]{0,63}/iu,
 ];
-/** Absolute or private paths: a drive letter, UNC, the home folder, AppData / %USERPROFILE%. */
 const PRIVATE_PATH = /(?:^|[\s"'`(=«])(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|~[\\/]|\/(?:Users|home)\/[^/\s]+\/)|%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEPATH)%|\bAppData[\\/]/u;
-/** A per-video output folder (`output/<video>/…`): gone or moved after that video. */
 const OUTPUT_FOLDER = /(?:^|[\s"'`(=«\\/])output[\\/][^\\/\s]+[\\/]/u;
-/** A script file: runs outside Sclyp. */
 const SCRIPT_FILE = /\.(?:py|mjs|cjs|js|ts|ps1|sh|bat|cmd)\b/iu;
 export function parseRecipeLintParams(input) {
     const params = exactKeys(input, "params", ["recipe"], ["itemIds"]);
     return compact({ recipe: handle(params.recipe, "recipe"),
         itemIds: params.itemIds === undefined ? undefined : list(params.itemIds, "itemIds", RECIPE_LIMITS.readLimit, (id, at) => matching(id, at, RECIPE_ITEM_ID_PATTERN)) });
 }
-/** recipe_lint: the warnings of one effective recipe (only those about `itemIds`, and conflicts they take part in, when given). */
 export function recipeLintResult(store, params, context = {}) {
     const effective = effectiveRecipe(store, params.recipe);
     const recipe = effective.recipe;
@@ -804,15 +758,12 @@ function lintEffective(store, effective, context) {
     if (ownDrafts > RECIPE_LINT_DRAFT_COUNT)
         warnings.push({ code: "draft-size", from: effective.recipe.slug, message: `${ownDrafts} own drafts wait for the user's review: ask the user to confirm or retire them` });
     const byParam = new Map();
-    // A pose, grade or cue belongs to a single retained Studio take. Other
-    // settings on these checks and ordinary rules still share the global scope.
     const studioItem = /^studio-[0-9a-f]{16}-s[0-9]+-v[0-9]+$/;
     const studioProof = /^studio\.(?:(?:camera|kinetic|motion|cuts|easing|retime|eventsMs|cuesMs)\.\d+|grade\.(?:red|green|blue|vignette))$/;
     for (const item of effective.active)
         for (const [key, value] of Object.entries(item.params ?? {})) {
             if (item.type === "check" && studioItem.test(item.id) && studioProof.test(key))
                 continue;
-            // Only the named technique's settings are local. Global defaults (e.g. caption gap) still conflict.
             if (item.type === "step" && item.params?.["tech.group"] && item.params["tech.variant"]
                 && /^(?:tech\.(?:group|variant|anchor|layers|animation|zone|enter|exit|zoom|accent|direction\.(?:intent|avoid|keep|adapt|enter|accent|exit))|studio\.layout\.\d+)$/.test(key))
                 continue;
@@ -825,7 +776,6 @@ function lintEffective(store, effective, context) {
             warnings.push({ code: "param-conflict", message: `params.${key} differs between rules in force: ${holders.map(holder => `${holder.from}#${holder.itemId} = ${JSON.stringify(holder.value)}`).join(", ")}; supersede one or make one override the other`, holders });
     return warnings;
 }
-/** Why a link ref / param value would break on another machine or after the video, or null. */
 function linkFragility(value) {
     if (PRIVATE_PATH.test(value))
         return "names an absolute or private path: it breaks on another machine";
@@ -841,7 +791,6 @@ function sourceWords(item) {
     const who = item.source.kind === "user" ? "user" : item.source.author.kind === "agent" ? `agent ${item.source.author.label ?? item.source.author.client}` : "agent";
     return [who, item.source.date, item.source.video, item.source.quote ? quoteOf(item.source.quote) : undefined].filter(Boolean).join(" ");
 }
-/** Compact Markdown of the selected items (ids in brackets), the `format:"text"` rendering and `read_recipe`'s answer. */
 export function renderRecipeText(effective, items, folder = null) {
     const recipe = effective.recipe;
     const lines = [`# ${recipe.title} (${recipe.slug} r${recipe.revision}, effective ${effective.effectiveHash.slice(0, 12)})`];
@@ -898,8 +847,6 @@ export function parseRecipeSearchParams(input) {
 }
 export const recipeSearchNormalize = (value) => value.normalize("NFKC").toLowerCase().replace(/ё/g, "е");
 const searchWords = (value) => recipeSearchNormalize(value).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-/** recipe_search: items whose text, reason, section, check, params or links hold every word of the query. Across every
- * recipe's own items, or within one effective recipe (`recipe`). */
 export function recipeSearchResult(store, params) {
     const words = searchWords(params.query);
     if (!words.length)
@@ -941,9 +888,7 @@ export function parseRecipeHistoryParams(input) {
         bad("fromRevision must be below toRevision");
     return result;
 }
-/** The revision the history must be read after (native `nle_recipe_history_read {fromRevision}`). */
 export const recipeHistoryFrom = (params) => params.fromRevision ?? 0;
-/** History lines as native returns them (raw JSON; a line that is not a history entry is skipped). */
 export function parseRecipeHistory(lines) {
     const entries = [];
     for (const line of lines) {
@@ -970,7 +915,6 @@ export function parseRecipeHistory(lines) {
     }
     return entries.sort((a, b) => a.revision - b.revision);
 }
-/** Per item touched in (from, to]: its state before the first op and after the last one. */
 export function recipeHistoryDiff(entries, fromRevision, toRevision) {
     const touched = new Map();
     for (const entry of entries) {
@@ -1059,7 +1003,6 @@ export function recipeTextDiff(before, after) {
         push("same", word);
     return parts;
 }
-/** recipe_history: entries newest first (of one item with `itemId`), or a diff when both revisions are given. */
 export function recipeHistoryResult(store, params, history) {
     const recipe = recipeEntry(store, params.recipe).recipe;
     const entries = parseRecipeHistory(history.lines).filter(entry => params.toRevision === undefined || entry.revision <= params.toRevision);
@@ -1072,12 +1015,10 @@ export function recipeHistoryResult(store, params, history) {
     const limit = params.limit ?? 20;
     return { ...head, total: relevant.length, entries: relevant.slice(0, limit).map(entry => params.itemId ? { ...entry, ops: entry.ops.filter(op => op.itemId === params.itemId) } : entry) };
 }
-// ─── read_recipe compatibility ───────────────────────────────────────────────────────────────────────────────────
 export function recipeForLegacyName(store, name) {
     const candidates = store.recipes.map(entry => entry.recipe);
     return candidates.find(recipe => recipe.slug === name) ?? candidates.find(recipe => recipe.legacySlugs.includes(name)) ?? null;
 }
-/** `read_recipe`'s text for a store recipe: the effective active recipe, with how to read it structured. */
 export function recipeCompatText(store, recipe) {
     const effective = effectiveRecipe(store, recipe);
     return `Structured: recipe_read {recipe:"${recipe.slug}"} (by stage, type or item; recipe_checklist_start binds this video)\n\n${renderRecipeText(effective, effective.active, folderPath(store, recipe.folderId))}`;
@@ -1106,7 +1047,6 @@ export const recipeRetireIds = (op) => "itemIds" in op ? op.itemIds : [op.itemId
 const META_KEYS = ["title", "description", "folderId", "extends", "stages", "tags", "archived", "slug", "legacySlugs"];
 const revField = (value, path) => integer(value, path, 1, Number.MAX_SAFE_INTEGER);
 const quoteField = (value, path) => text(value, path, RECIPE_LIMITS.quote, { multiline: true });
-/** recipe_edit parameters (the bridge adds the author). One atomic revision of at most 50 ops. */
 export function parseRecipeEditParams(input) {
     const params = exactKeys(input, "params", ["recipe", "ops"], ["quote", "expectedRevision"]);
     const ignored = [];
@@ -1218,7 +1158,6 @@ const RULE_FIELDS = ["type", "stage", "text", "params", "check", "links", "overr
 const clearsReviewOnly = (input) => Object.keys(input).every(key => key === "id" || key === "needsReview") && own(input, "needsReview") && (input.needsReview === false || input.needsReview === null);
 const metaOf = (recipe) => ({ slug: recipe.slug, title: recipe.title, description: recipe.description, folderId: recipe.folderId,
     extends: recipe.extends, tags: recipe.tags, legacySlugs: recipe.legacySlugs, autoLegacySlugs: recipe.autoLegacySlugs ?? [], agentLegacySlugs: recipe.agentLegacySlugs ?? [], stages: recipe.stages, archived: recipe.archived });
-/** Stages an item of `recipe` may use: its own and every inherited one. */
 function knownStages(store, recipe) {
     const ids = new Set(recipe.stages.map(stage => stage.id));
     try {
@@ -1226,10 +1165,9 @@ function knownStages(store, recipe) {
             for (const stage of link.stages)
                 ids.add(stage.id);
     }
-    catch { /* a broken chain: own stages only */ }
+    catch {   }
     return ids;
 }
-/** Items `recipe` inherits (for overrides and retiring an inherited item), by id. */
 function inheritedItems(store, recipe) {
     const map = new Map();
     try {
@@ -1238,10 +1176,9 @@ function inheritedItems(store, recipe) {
             for (const item of link.items)
                 map.set(overrideKey(item), { ...item, from: link.slug });
     }
-    catch { /* none */ }
+    catch {   }
     return map;
 }
-/** An agent's (or the UI's) item fields → a stored item. `existing` keeps what the input leaves out; null clears an optional field. */
 function buildItem(input, path, existing, context, stages, inherited, recipeSlug) {
     const allowed = ["id", "type", "stage", "section", "order", "text", "reason", "params", "check", "links", "source", "status", "overrides", "needsReview"];
     const item = exactKeys(input, path, existing ? ["id"] : ["id", "type", "stage", "text"], allowed);
@@ -1294,7 +1231,6 @@ function buildItem(input, path, existing, context, stages, inherited, recipeSlug
         reason: optional("reason", (value, at) => text(value, at, RECIPE_LIMITS.reason, { multiline: true }), existing?.reason),
         params: optional("params", (value, at) => parseParams(value, at), existing?.params),
         check: optional("check", (value, at) => carryUnknown(parseCheck(value, at), existing?.check), existing?.check),
-        // A draft never keeps the confirmation of the item it was (the user set a confirmed rule back to draft).
         links, source, status: status, confirmedVia: status === "confirmed" ? existing?.confirmedVia : undefined,
         confirmation: status === "confirmed" ? existing?.confirmation : undefined,
         supersedes: existing?.supersedes ?? [], supersededBy: existing?.supersededBy, overrides,
@@ -1302,11 +1238,10 @@ function buildItem(input, path, existing, context, stages, inherited, recipeSlug
         createdAt: existing?.createdAt ?? context.now, updatedAt: context.now,
     }), existing);
 }
-/** Marks `item` confirmed by `context.author`: the user (a click in Sclyp) or an agent with the user's quote. */
 function confirmItem(item, context, policy, quote, date, video, path) {
     if (isAgent(context.author)) {
         if (policy === "ui-only")
-            fail("RECIPE_CONFIRM_UI_ONLY", `${path}: only the user confirms items in this store (confirmPolicy ui-only); write it as a draft and ask them to confirm it in Sclyp Recipes`);
+            fail("RECIPE_CONFIRM_UI_ONLY", `${path}: only the user confirms items in this store (confirmPolicy ui-only); write it as a draft and ask them to confirm it in Sclyp «Рецепты»`);
         if (!quote || !quote.trim())
             fail("RECIPE_CONFIRM_NEEDS_QUOTE", `${path}: an agent confirms an item only with the user's verbatim words (quote) and the date; without them write status draft`);
     }
@@ -1317,7 +1252,7 @@ function agentMayChangeConfirmed(item, context, policy, quote, what) {
     if (!item || item.status !== "confirmed" || !isAgent(context.author))
         return;
     if (policy === "ui-only")
-        fail("RECIPE_CONFIRM_UI_ONLY", `${what} only in Sclyp Recipes: confirmed rules change only by the user here (confirmPolicy ui-only)`);
+        fail("RECIPE_CONFIRM_UI_ONLY", `${what} only in Sclyp «Рецепты»: confirmed rules change only by the user here (confirmPolicy ui-only)`);
     if (!quote || !quote.trim())
         fail("RECIPE_CONFIRMED_NEEDS_QUOTE", `${what} only with the user's verbatim words (quote)`);
 }
@@ -1339,7 +1274,7 @@ function applyMeta(store, recipe, patch, items, author) {
     if (own(patch, "slug")) {
         const slug = matching(patch.slug, "meta.slug", RECIPE_SLUG_PATTERN);
         if (slug !== recipe.slug && (recipe.slug === RECIPE_COMMON_SLUG || slug === RECIPE_COMMON_SLUG))
-            fail("RECIPE_SLUG_TAKEN", "The slug common belongs to the common rules");
+            fail("RECIPE_SLUG_TAKEN", "The slug common belongs to «Общие правила»");
         if (store.recipes.some(entry => entry.recipe.id !== recipe.id && entry.recipe.slug === slug))
             fail("RECIPE_SLUG_TAKEN", `Another recipe has the slug ${slug}`);
         if (store.recipes.some(entry => entry.recipe.id !== recipe.id && entry.recipe.legacySlugs.includes(slug)))
@@ -1356,7 +1291,6 @@ function applyMeta(store, recipe, patch, items, author) {
         meta.autoLegacySlugs = meta.autoLegacySlugs.filter(slug => slugs.includes(slug));
         meta.agentLegacySlugs = [...meta.agentLegacySlugs.filter(slug => slugs.includes(slug)), ...(author.kind === "user" ? [] : added)];
     }
-    // Only a revert restores the marks (they are not recipe_edit meta keys); they stay subsets of the aliases, auto before agent.
     if (own(patch, "autoLegacySlugs"))
         meta.autoLegacySlugs = parseLegacySlugs(patch.autoLegacySlugs, "meta.autoLegacySlugs").filter(slug => meta.legacySlugs.includes(slug));
     if (own(patch, "agentLegacySlugs"))
@@ -1367,7 +1301,7 @@ function applyMeta(store, recipe, patch, items, author) {
             const dropped = author.kind === "user" ? meta.autoLegacySlugs[0] ?? meta.agentLegacySlugs[0] : undefined;
             if (dropped === undefined)
                 fail("RECIPE_LIMIT", author.kind === "user"
-                    ? `Recipe ${recipe.slug} answers ${RECIPE_LIMITS.legacySlugs} names set by hand already; remove one in the old names first`
+                    ? `Recipe ${recipe.slug} answers ${RECIPE_LIMITS.legacySlugs} names set by hand already; remove one in «Старые имена» first`
                     : `Recipe ${recipe.slug} answers ${RECIPE_LIMITS.legacySlugs} read_recipe names already; its old slug must stay one of them: drop a name from legacySlugs first`);
             meta.legacySlugs = meta.legacySlugs.filter(slug => slug !== dropped);
             meta.autoLegacySlugs = meta.autoLegacySlugs.filter(slug => slug !== dropped);
@@ -1384,7 +1318,7 @@ function applyMeta(store, recipe, patch, items, author) {
     if (own(patch, "extends")) {
         const parent = patch.extends === null ? null : recipeEntry(store, handle(patch.extends, "meta.extends")).recipe;
         if (parent && recipe.slug === RECIPE_COMMON_SLUG)
-            fail("RECIPE_EXTENDS_CYCLE", "The common recipe is the root: it extends nothing");
+            fail("RECIPE_EXTENDS_CYCLE", "«Общие правила» is the root: it extends nothing");
         if (parent?.id === recipe.id)
             fail("RECIPE_EXTENDS_CYCLE", `Recipe ${recipe.slug} cannot extend itself`);
         meta.extends = parent?.id ?? null;
@@ -1402,23 +1336,18 @@ function applyMeta(store, recipe, patch, items, author) {
     }
     return meta;
 }
-/** Which of the user's words cover which effective key in a recipe_edit batch: the batch quote covers all; an op's quote (or
- * its item's source quote) covers the keys of the items it names. */
 function editQuotes(request, items) {
     const byKey = new Map();
     const note = (id, quote) => {
         if (typeof id !== "string" || typeof quote !== "string" || !quote.trim())
             return;
         const named = items.filter(item => item.id === id);
-        // An item of this recipe: the keys it takes (its own id, or the parent id it overrides), never the raw id, which may be the
-        // key of another rule. No such item: an inherited rule named by its id (retire), whose key is that id.
         if (named.length)
             for (const item of named)
                 byKey.set(overrideKey(item), quote);
         else
             byKey.set(id, quote);
     };
-    /** The parent rule an op's own `overrides` names: that key, explicitly. */
     const noteKey = (key, quote) => { if (key !== undefined && typeof quote === "string" && quote.trim())
         byKey.set(key, quote); };
     const sourceQuote = (item) => isRecord(item.source) ? item.source.quote : undefined;
@@ -1443,10 +1372,6 @@ function editQuotes(request, items) {
     }
     return key => request.quote ?? byKey.get(key);
 }
-/** Applies one recipe_edit batch to the recipe as read now (atomic: any refused op refuses the batch). The caller writes the
- * result with the file revision it read and re-applies the same request on a store conflict (another session wrote in
- * between): ops carry the item revs they were written against, so an unrelated concurrent edit merges and the same item
- * fails RECIPE_ITEM_CONFLICT. */
 export function applyRecipeEdit(store, request, context) {
     const recipe = recipeEntry(store, request.recipe).recipe;
     const policy = recipeConfirmPolicy(store);
@@ -1455,7 +1380,6 @@ export function applyRecipeEdit(store, request, context) {
     if (request.ops.some(op => op.op === "meta") && request.expectedRevision === undefined)
         bad("A meta op needs expectedRevision (the recipe revision you read)");
     const draft = { recipe, items: recipe.items.map(item => item), ops: [], meta: metaOf(recipe) };
-    // What the recipe inherits under the batch's settings so far (a meta op earlier in the batch may repair or change the chain).
     let inheritedFor = null;
     const inheritedNow = () => {
         if (inheritedFor?.meta !== draft.meta)
@@ -1553,7 +1477,6 @@ export function applyRecipeEdit(store, request, context) {
                     const where = bulk ? `${path}.itemIds[${at}]` : path;
                     const expectedRev = "itemIds" in op ? op.expectedItemRevs?.[itemId] : op.expectedItemRev;
                     if (ownIndex(itemId) < 0 && inheritedNow().has(itemId)) {
-                        // An inherited rule dropped in this variant: a retired override with the same id hides it.
                         const parent = inheritedNow().get(itemId);
                         expect(parent, expectedRev);
                         confirmedNeedsQuote(parent, quote, where, "retire");
@@ -1622,7 +1545,7 @@ export function applyRecipeEdit(store, request, context) {
             }
             case "unconfirm": {
                 if (isAgent(context.author))
-                    fail("RECIPE_USER_ONLY", `${path}: only the user withdraws a confirmation (in Sclyp)`);
+                    fail("RECIPE_USER_ONLY", `${path}: only the user withdraws a confirmation («Это не моё» in Sclyp)`);
                 const current = ownItem(op.itemId, path);
                 expect(current, op.expectedItemRev);
                 if (current.status !== "confirmed")
@@ -1647,7 +1570,6 @@ export function applyRecipeEdit(store, request, context) {
     const next = changed ? { ...recipe, ...draft.meta, items: draft.items, revision: recipe.revision + 1, updatedAt: context.now } : recipe;
     assertNotDuplicate(store, recipe, next);
     if (changed) {
-        // The pending recipe must still resolve (stages, parents) and fit the file bound; so must every recipe below it.
         assertPendingResolves(store, recipe, next);
         assertRecipeWritable(next, "The recipe would exceed 1 MiB; retire old items or split it");
         assertConfirmedInForceKept(store, withRecipe(store, next), next, recipe, context, editQuotes(request, [...recipe.items, ...draft.items]));
@@ -1655,13 +1577,11 @@ export function applyRecipeEdit(store, request, context) {
     const history = historyEntry(next.revision, context, request.quote, draft.ops);
     return { recipe: next, history, changed, changedItemIds: [...new Set(draft.ops.flatMap(op => op.itemId === undefined ? [] : [op.itemId]))] };
 }
-/** The store with `next` written: in place, or (a renamed duplicate) as a recipe of its own. */
 function withRecipe(store, next) {
     const known = store.recipes.some(entry => entry.recipe.id === next.id);
     return { ...store, recipes: known ? store.recipes.map(entry => entry.recipe.id === next.id ? { ...entry, recipe: next } : entry) : [...store.recipes, { recipe: next, fileRevision: "pending" }],
         duplicates: store.duplicates?.filter(entry => entry.recipe.id !== next.id) };
 }
-/** A duplicate (its slug held by a recipe created first) is written only to rename it. */
 function assertNotDuplicate(store, recipe, next) {
     if (store.duplicates?.some(entry => entry.recipe.id === recipe.id) && next.slug === recipe.slug)
         fail("RECIPE_SLUG_TAKEN", `Recipe ${recipe.id} shares the slug ${recipe.slug} with a recipe created first; rename it first: a meta op with a free slug`);
@@ -1679,7 +1599,7 @@ function assertPendingResolves(store, recipe, next) {
         }
         catch {
             continue;
-        } // Already broken: not this edit's doing.
+        }
         try {
             extendsChain(pending, entry.recipe);
         }
@@ -1710,7 +1630,6 @@ function linkIndex(recipe) {
     linkIndexes.set(recipe, index);
     return index;
 }
-/** The item that wins `key` in a chain (root → leaf), exactly as `effectiveEntries` walks it, and the recipe it comes from. */
 function winnerOf(chain, key) {
     let winner;
     for (const link of chain)
@@ -1721,8 +1640,6 @@ function winnerOf(chain, key) {
         }
     return winner;
 }
-/** What a confirmed rule is, for the comparison: what it asks and its confirmation (memoized per item value; unchanged items
- * are the same values before and after a write). */
 const confirmedContents = new WeakMap();
 function confirmedContent(item) {
     let content = confirmedContents.get(item);
@@ -1748,7 +1665,6 @@ function confirmedInForce(store, recipe, keys, admitDuplicates = false) {
     }
     return rules;
 }
-/** Keys whose own winner changed between two versions of one recipe (items compared by value identity). */
 function changedOwnKeys(previous, next) {
     const before = linkIndex(previous);
     const after = linkIndex(next);
@@ -1761,8 +1677,6 @@ function changedOwnKeys(previous, next) {
     }
     return changed;
 }
-/** Keys whose winner (item and recipe) differs between a recipe's chain before and after a write; null when either chain does
- * not resolve (then descendants are checked in full). A valid superset for every descendant: their own links do not change. */
 function changedChainKeys(before, previous, after, written) {
     let was;
     let is;
@@ -1815,7 +1729,7 @@ function assertConfirmedInForceKept(before, after, written, previous, context, q
             const how = !is ? " out of force" : !was ? " back into force" : "";
             const where = `${rule.itemId}${rule.itemId === key ? "" : ` (key ${key})`} of ${rule.from}${rule.origin === recipe.id ? "" : `, in force in ${recipe.slug}`}`;
             if (policy === "ui-only")
-                fail("RECIPE_CONFIRM_UI_ONLY", `This write would ${what} ${where}${how}; under confirmPolicy ui-only only the user does that, in Sclyp Recipes`);
+                fail("RECIPE_CONFIRM_UI_ONLY", `This write would ${what} ${where}${how}; under confirmPolicy ui-only only the user does that, in Sclyp «Рецепты»`);
             const quote = quoteFor(key);
             if (!quote || !quote.trim())
                 fail("RECIPE_CONFIRMED_NEEDS_QUOTE", `This write would ${what} ${where}${how}; do it only with the user's verbatim words (quote)`);
@@ -1832,11 +1746,11 @@ function assertConfirmedInForceKept(before, after, written, previous, context, q
             continue;
         const confirmed = was !== null && was !== "legacy file" && (confirmedInForce(before, was, null, true)?.size ?? 0) > 0;
         if (was !== "legacy file" && !confirmed)
-            continue; // Nothing, or a recipe without confirmed rules in force, answered it.
+            continue;
         const label = (target) => target === null ? "nothing" : target === "legacy file" ? "the legacy file" : `recipe ${target.slug}`;
         const what = `This write would make read_recipe {name:"${name}"} serve ${label(is)} instead of ${label(was)}${confirmed ? ", which holds the user's confirmed rules" : ""}`;
         if (policy === "ui-only")
-            fail("RECIPE_CONFIRM_UI_ONLY", `${what}; under confirmPolicy ui-only only the user does that, in Sclyp Recipes`);
+            fail("RECIPE_CONFIRM_UI_ONLY", `${what}; under confirmPolicy ui-only only the user does that, in Sclyp «Рецепты»`);
         const quote = quoteFor(`read_recipe:${name}`);
         if (!quote || !quote.trim())
             fail("RECIPE_CONFIRMED_NEEDS_QUOTE", `${what}; do it only with the user's verbatim words (quote)`);
@@ -1858,7 +1772,6 @@ const utf8Length = (value) => { let length = 0; for (const symbol of value) {
     length += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
 } return length; };
 const historyEntry = (revision, context, quote, ops, extra = {}) => compact({ revision, at: context.now, author: context.author, operationId: context.operationId, quote, ...extra, ops });
-/** One history line (native appends it after the recipe file is renamed into place). */
 export const serializeRecipeHistoryEntry = (entry) => JSON.stringify(fileValue(entry));
 export function parseRecipeCreateParams(input) {
     const params = exactKeys(input, "params", ["title"], ["slug", "folderId", "extends", "description", "brief", "tags", "stages", "copyFrom", "legacySlugs", "quote"]);
@@ -1894,7 +1807,6 @@ export function recipeItemIdFromText(taken, source) {
         if (!taken.has(`${root}-${index}`))
             return `${root}-${index}`;
 }
-/** recipe_create: a new recipe (revision 1). `copyFrom` copies another recipe's active own items as drafts (their sources kept). */
 export function createRecipe(store, request, context, id, briefLabel = "Формат видео и подготовка материала для проб") {
     matching(id, "id", RECIPE_ID_PATTERN);
     if (store.recipes.length + store.unreadable.length >= RECIPE_LIMITS.recipes)
@@ -1963,7 +1875,6 @@ export function parseRecipeFolderParams(input) {
         bad(`${action} needs expectedRevision (foldersRevision from recipes_list)`);
     return request;
 }
-/** recipe_folder: the folder tree (depth ≤ 4, ≤ 200 folders; a folder is deleted only when empty). */
 export function applyRecipeFolder(store, request, newId) {
     const file = store.folders;
     if (request.expectedRevision !== undefined && request.expectedRevision !== file.revision)
@@ -2034,13 +1945,7 @@ export function parseRecipeRevertParams(input) {
         historyRevision: params.historyRevision === undefined ? undefined : integer(params.historyRevision, "historyRevision", 1, Number.MAX_SAFE_INTEGER),
         quote: params.quote === undefined ? undefined : quoteField(params.quote, "quote") });
 }
-/** The revision whose later history a revert reads. */
 export const recipeRevertFrom = (request) => (request.toRevision ?? request.historyRevision - 1);
-/** recipe_revert: undo as a NEW revision (history is never rewritten). `toRevision` restores every item and the meta as they
- * were at that revision (items created later are removed); `historyRevision` undoes that one entry, refused per item when
- * the item changed since (RECIPE_ITEM_CONFLICT). Restored items get a new rev. An agent's revert that changes a confirmed
- * item or brings a confirmed state back needs the user's quote (refused under ui-only); a restored confirmation is re-stamped
- * as the agent's (`agent-quote`), and a range holding the user's `unconfirm` is refused (RECIPE_USER_ONLY). */
 export function revertRecipe(store, request, history, context) {
     const recipe = recipeEntry(store, request.recipe).recipe;
     const entries = parseRecipeHistory(history.lines);
@@ -2060,7 +1965,6 @@ export function revertRecipe(store, request, history, context) {
     const withdrawn = agent ? range.find(entry => entry.author.kind === "user" && entry.ops.some(withdrawal)) : undefined;
     if (withdrawn)
         fail("RECIPE_USER_ONLY", `Revision ${withdrawn.revision} of ${recipe.slug} is the user withdrawing a confirmation in Sclyp; only the user reverts it`);
-    // Per item: its state before the first op of the range (toRevision), or the entry's before/after (historyRevision).
     const restore = new Map();
     let meta = null;
     for (const entry of range)
@@ -2097,7 +2001,7 @@ export function revertRecipe(store, request, history, context) {
         if (!differs)
             continue;
         if (agent && current?.status === "confirmed" && previous?.status === "draft" && same(recipeOperationalItem(current), recipeOperationalItem(previous)))
-            fail("RECIPE_USER_ONLY", `Reverting would only withdraw the user's confirmation of ${itemId}; only the user does that (in Sclyp)`);
+            fail("RECIPE_USER_ONLY", `Reverting would only withdraw the user's confirmation of ${itemId}; only the user does that («Это не моё» in Sclyp)`);
         agentMayChangeConfirmed(current, context, policy, request.quote, `Reverting changes the user-confirmed item ${itemId}; do it`);
         agentMayChangeConfirmed(previous, context, policy, request.quote, `Reverting brings back the confirmed item ${itemId}; do it`);
         if (previous === null) {
@@ -2107,7 +2011,6 @@ export function revertRecipe(store, request, history, context) {
             }
             continue;
         }
-        // An agent never writes the user's confirmation: a confirmed state comes back stamped as the agent's, with the quote.
         const restored = agent && previous.status === "confirmed"
             ? confirmItem(compact({ ...previous, status: "draft", confirmedVia: undefined, confirmation: undefined }), context, policy, request.quote, undefined, undefined, `history.${itemId}`)
             : previous;
@@ -2156,7 +2059,6 @@ export function parseRecipeExportParams(input) {
         bad("inherit applies to the markdown rendering (a bundle holds each recipe's own items)");
     return result;
 }
-/** What an export takes: one recipe, or every recipe of a folder and its subfolders, archived ones too (a bundle is a backup). */
 export function recipeExportSelection(store, params) {
     if (params.recipe !== undefined) {
         const recipe = recipeEntry(store, params.recipe).recipe;
@@ -2181,7 +2083,6 @@ export function recipeExportSelection(store, params) {
         .sort((a, b) => (folderPath(store, a.folderId) ?? "").localeCompare(folderPath(store, b.folderId) ?? "") || a.title.localeCompare(b.title));
     return { recipes, folders, name: root.name };
 }
-/** The bundle of a selection; `histories` (by recipe id) when the export asks for history. */
 export function buildRecipeBundle(store, selection, exportedAt, histories) {
     return { format: RECIPE_BUNDLE_FORMAT, version: 1, exportedAt, folders: selection.folders,
         recipes: selection.recipes.map(recipe => compact({ recipe, extendsSlug: recipe.extends === null ? null : byId(store, recipe.extends)?.slug ?? null,
@@ -2191,8 +2092,6 @@ export const serializeRecipeBundle = (bundle) => `${JSON.stringify({ format: bun
     exportedAt: bundle.exportedAt, folders: bundle.folders,
     recipes: bundle.recipes.map(entry => compact({ recipe: orderedRecipe(entry.recipe), extendsSlug: entry.extendsSlug, history: entry.history })) }, null, 2)}\n`;
 const unusable = (message) => fail("RECIPE_BUNDLE_INVALID", message);
-/** A bundle as a file or MCP holds it (JSON text or the parsed value). Every recipe is checked as a recipe file is; history
- * entries that are not entries are dropped. Fails RECIPE_BUNDLE_INVALID. */
 export function parseRecipeBundle(input) {
     let value = input;
     if (typeof input === "string") {
@@ -2251,16 +2150,12 @@ export function parseRecipeImportParams(input) {
         keepStatuses: params.keepStatuses === undefined ? undefined : flag(params.keepStatuses, "keepStatuses"),
         quote: params.quote === undefined ? undefined : quoteField(params.quote, "quote") });
 }
-/** What an import changed on the way in (the UI words each kind; `text` is the agents' English). `slug`: the imported recipe's
- * new slug; `ref`: what the note is about (its old slug, a parent, an item, legacy names, stages). */
 export const RECIPE_IMPORT_NOTE_KINDS = ["slug-renamed", "common-renamed", "extends-store", "extends-dropped", "override-dropped", "stage-added",
     "legacy-dropped", "legacy-kept", "replaces-confirmed", "history-in-file"];
-/** The label of a quote an imported file attributes to someone, kept in the item's «why» (`reason`) when the import does not
- * keep statuses: the file's word, never the user's confirmation (store data is Russian, as the seeded stage titles). */
 export const RECIPE_IMPORT_QUOTE_LABEL = "Цитата из файла (не подтверждена):";
 export function planRecipeImport(store, request, context, newId) {
     if (isAgent(context.author) && request.keepStatuses)
-        fail("RECIPE_USER_ONLY", "keepStatuses keeps confirmations; only the user imports that way, in Sclyp Recipes");
+        fail("RECIPE_USER_ONLY", "keepStatuses keeps confirmations; only the user imports that way, in Sclyp «Рецепты»");
     const bundle = request.bundle;
     const notes = [];
     const note = (kind, slug, ref, words) => { notes.push({ kind, slug, ref, text: words }); };
@@ -2269,7 +2164,6 @@ export function planRecipeImport(store, request, context, newId) {
         fail("NOT_FOUND", `No folder ${target} (recipes_list)`);
     if (store.recipes.length + store.unreadable.length + bundle.recipes.length > RECIPE_LIMITS.recipes)
         fail("RECIPE_LIMIT", `The store holds at most ${RECIPE_LIMITS.recipes} recipes; this import would make ${store.recipes.length + store.unreadable.length + bundle.recipes.length}`);
-    // The bundle's folders under the chosen one (new ids; parents placed before their children).
     const folders = store.folders.folders.map(folder => ({ ...folder }));
     const folderIds = new Map();
     if (folders.length + bundle.folders.length > RECIPE_LIMITS.folders)
@@ -2290,7 +2184,6 @@ export function planRecipeImport(store, request, context, newId) {
         folders.push({ id, name: folder.name, parentId, order });
         folderIds.set(folder.id, id);
     }
-    // Slugs and ids: a slug this store (or a read_recipe legacy name) answers to gets -2, -3…
     const answered = (name) => store.recipes.some(entry => entry.recipe.slug === name || entry.recipe.legacySlugs.includes(name))
         || Boolean(store.duplicates?.some(entry => entry.recipe.slug === name));
     const planned = new Set();
@@ -2368,7 +2261,7 @@ export function planRecipeImport(store, request, context, newId) {
             legacyClaimed.add(name);
         const dropped = source.legacySlugs.filter(name => !kept.includes(name));
         if (dropped.length)
-            note("legacy-dropped", slug, dropped.join(", "), `${slug} no longer answers read_recipe for ${dropped.join(", ")} (${keep ? "another recipe here does" : "an import keeps read_recipe names only with the user's keeping statuses"})`);
+            note("legacy-dropped", slug, dropped.join(", "), `${slug} no longer answers read_recipe for ${dropped.join(", ")} (${keep ? "another recipe here does" : "an import keeps read_recipe names only with the user's «Сохранить статусы»"})`);
         if (kept.length)
             note("legacy-kept", slug, kept.join(", "), `${slug} answers read_recipe for ${kept.join(", ")}`);
         const auto = (source.autoLegacySlugs ?? []).filter(name => kept.includes(name));
@@ -2379,7 +2272,6 @@ export function planRecipeImport(store, request, context, newId) {
             extends: extendsOf(entry, slug), legacySlugs: kept, autoLegacySlugs: auto.length ? auto : undefined, agentLegacySlugs: agentNames.length ? agentNames : undefined,
             items: source.items.map(itemOf), revision: 1, createdAt: context.now, updatedAt: context.now };
     }).map(recipe => compact(recipe));
-    // Parents first, so an override dropped in a parent is what its children inherit.
     const createdIds = new Set(created.map(recipe => recipe.id));
     const ordered = [];
     const rest = [...created];
@@ -2423,8 +2315,6 @@ export function planRecipeImport(store, request, context, newId) {
     }
     created = created.map(recipe => pending.recipes.find(entry => entry.recipe.id === recipe.id).recipe);
     for (const recipe of created) {
-        // The user's confirmed rules of this store in force where the new recipe replaces them: a note for the user's preview,
-        // the quote rule for an agent (the backstop of every agent write).
         const bare = { ...recipe, items: [] };
         const was = confirmedInForce(withRecipe(pending, bare), bare, null) ?? new Map();
         const is = confirmedInForce(pending, recipe, null) ?? new Map();
@@ -2472,7 +2362,7 @@ export function renderRecipeMarkdown(store, recipes, options = {}) {
         try {
             effective = effectiveRecipe(store, recipe);
         }
-        catch { /* a chain that does not resolve: the recipe's own rules */ }
+        catch {   }
         const stages = effective?.stages ?? [...recipe.stages].sort((a, b) => a.order - b.order);
         const stageIndex = (id) => { const index = stages.findIndex(stage => stage.id === id); return index < 0 ? stages.length : index; };
         const items = effective ? effective.active.filter(item => options.inherit !== false || item.from === recipe.slug)
@@ -2526,10 +2416,9 @@ export function renderRecipeMarkdown(store, recipes, options = {}) {
     });
     return `${blocks.join("\n\n---\n\n")}\n`;
 }
-/** recipe_export's answer: the bundle (`json`, the default) or the Markdown text, at most 1 MiB inline (MCP never writes files). */
 export function recipeExportResult(store, params, exportedAt, histories) {
     const selection = recipeExportSelection(store, params);
-    const tooBig = () => fail("RECIPE_LIMIT", `The export is over 1 MiB, more than recipe_export answers inline; export fewer recipes${params.history ? " or leave out history" : ""}, or ask the user to use Export in Sclyp Recipes`);
+    const tooBig = () => fail("RECIPE_LIMIT", `The export is over 1 MiB, more than recipe_export answers inline; export fewer recipes${params.history ? " or leave out history" : ""}, or ask the user to use «Экспорт…» in Sclyp «Рецепты»`);
     if (params.format === "markdown") {
         const markdown = renderRecipeMarkdown(store, selection.recipes, { inherit: params.inherit });
         if (utf8Length(markdown) > RECIPE_BUNDLE_INLINE_BYTES)

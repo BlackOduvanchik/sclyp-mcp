@@ -1,11 +1,9 @@
-// Read-only source-frame comparison for presentation capture gaps. All output is bounded and contains no media path.
 import { spawn } from "node:child_process";
 
 const WIDTH = 160; const HEIGHT = 90; const FRAME_BYTES = WIDTH * HEIGHT;
 const SAMPLE_FPS = 10; const PIXEL_DELTA = 24; const CHANGE_FRACTION = 0.015;
 const BIN_US = 150_000;
 
-/** Decode the capture region, before presentation zoom/cursor compositing, into fixed grayscale frames. */
 export function decodeScreenFrames(ffmpeg, file, window, onFrame) {
   return new Promise((resolve, reject) => {
     const { x, y, width, height } = window.captureRect;
@@ -66,8 +64,6 @@ export async function findScreenActivity(data, assets, options, { ffmpeg, resolv
         if (!file) break;
         let first = null; let last = null; let windowFrames = 0;
         if (piece.held) {
-          // A freeze frame shows one picture for its whole span: decode it once; its first and last picture are that one
-          // (two sampled frames, one compared pair, no change), and it meets its neighbours at its own timeline edges.
           try {
             const collected = [];
             const returned = await decode(ffmpeg, file, window, frame => collected.push(Buffer.from(frame)));
@@ -120,7 +116,6 @@ export async function findScreenActivity(data, assets, options, { ffmpeg, resolv
     const covered = coveredThrough >= range.endUs;
     const sampledFrames = pieces.reduce((sum, piece) => sum + piece.visual.sampledFrames, 0);
     const visualAvailable = !range.reason && covered && boundaryAvailable && sampledFrames >= 2 && pieces.every(piece => piece.visual.available);
-    // Keep the report compact while retaining change onset and cursor movement inside one broad gap.
     const bins = [];
     for (let fromUs = range.startUs; fromUs < range.endUs; fromUs += BIN_US) {
       const toUs = Math.min(range.endUs, fromUs + BIN_US);

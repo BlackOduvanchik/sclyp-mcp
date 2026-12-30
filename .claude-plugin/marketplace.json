@@ -6,7 +6,7 @@
     {
       "name": "sclyp",
       "source": "./plugins/sclyp",
-      "description": "Record your screen and edit local video projects with Sclyp."
+      "description": "Edit video, find recipes, compare results and prepare posts in Sclyp on Windows or Mac."
     }
   ]
 }

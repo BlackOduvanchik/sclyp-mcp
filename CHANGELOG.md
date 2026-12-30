@@ -2,6 +2,14 @@
 
 The version follows the Sclyp app release that the plugin was taken from.
 
+## 0.5.118
+
+The public server offers 264 tools, up from 242. Update Sclyp and the plugin together, start a new local session and check `get_status`.
+
+- Compare videos and editing recipes across channels you authorize. Check data freshness, request available YouTube retention, inspect a cover or verified frame, add a local note and export matching rows as CSV or JSON. Media and editing permissions are separate.
+- Find recipes by creator, topic or rating. Try an installed recipe without editing the timeline and prepare a listing for review in Sclyp.
+- YouTube and Instagram access use separate invitations. Review drafts by default or enable an independent permission for each destination to let the agent queue a specific shared-folder upload you request. TikTok Inbox transfers only the video. Finish the post in TikTok.
+
 ## 0.5.117
 
 - Updated to the server from Sclyp 0.5.117. The public server exposes 242 tools. Publishing access now distinguishes pending Instagram checks from temporary unavailability.

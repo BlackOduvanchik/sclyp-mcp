@@ -1,5 +1,3 @@
-// audit_speech_cuts: finds repeats and clipped words that Whisper hides, from the source audio energy at clip edges.
-// Runs in the MCP process (read-only): transcript tokens come from the bridge, audio is decoded locally with ffmpeg.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -29,15 +27,12 @@ const MEDIA_EXTENSIONS = new Set([".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4a
 const FFMPEG_ROOT = existsSync(new URL("./package.json", import.meta.url)) ? "../../src-tauri/resources/ffmpeg/" : "../ffmpeg/";
 const BUNDLED_FFMPEG = fileURLToPath(new URL(FFMPEG_ROOT + "ffmpeg.exe", import.meta.url));
 const BUNDLED_FFMPEG_UNIX = fileURLToPath(new URL(FFMPEG_ROOT + "ffmpeg", import.meta.url));
-/** File name of the ffmpeg binary in user-facing messages. */
 export const FFMPEG_BINARY = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
 
 export const DEFAULTS = { edgeWindowUs: 2_000_000, minGapUs: 150_000 };
 
-/** Default long-word limit: 0.4 s + 0.1 s per letter (4 letters 0.8 s, 12 letters 1.6 s). Whisper stretches a token over a dropped repeat. */
 export const defaultLongWordUs = (text) => 400_000 + 100_000 * Array.from(String(text)).filter((c) => /[\p{L}\p{N}]/u.test(c)).length;
 
-/** 20 ms RMS in dBFS of mono s16le samples (Int16Array). */
 export function rmsDbEnvelope(samples) {
   const frame = SAMPLE_RATE * FRAME_US / 1_000_000;
   const out = [];
@@ -49,7 +44,6 @@ export function rmsDbEnvelope(samples) {
   return out;
 }
 
-/** Speech bursts [{startUs, endUs}] (relative to the window start; rawBursts = before merging holes) from a dB envelope: floor (10th percentile) + 12 dB with hysteresis, holes < 60 ms merged, bursts < 40 ms dropped. */
 export function speechBursts(db) {
   if (!db.length) return { bursts: [], rawBursts: [], floorDb: null, speechDb: null };
   const floorDb = [...db].sort((a, b) => a - b)[Math.floor(db.length * 0.1)];
@@ -72,11 +66,6 @@ export function speechBursts(db) {
 
 const round = (value) => Math.round(value);
 
-/**
- * Pure analysis of one clip piece. `windows` = [{startUs, endUs, bursts:[{startUs,endUs}] (SOURCE time), rawBursts? (unmerged)}];
- * `clip` = {timelineStartUs, sourceStartUs, sourceDurationUs, speed, headIsCut, tailIsCut}; `tokens` = transcript tokens of the clip.
- * Returns flags with timeline time (atUs), source time (sourceUs), the word text, a reason code and severity (warn | info).
- */
 export function analyzeClip({ clip, tokens, windows, minGapUs = DEFAULTS.minGapUs, longWordUs }) {
   const S = clip.sourceStartUs; const E = clip.sourceStartUs + clip.sourceDurationUs; const speed = clip.speed || 1;
   const timelineAt = (sourceUs) => round(clip.timelineStartUs + (sourceUs - S) / speed);
@@ -89,7 +78,6 @@ export function analyzeClip({ clip, tokens, windows, minGapUs = DEFAULTS.minGapU
   const wordsAround = (a, b) => kept.filter((t) => t.sourceEndUs > a - 300_000 && t.sourceStartUs < b + 300_000).map((t) => t.text).join(" ");
   for (const win of windows) {
     const bursts = win.bursts; const raw = win.rawBursts ?? bursts;
-    // The cut sits in a pause: no speech frame at the source start and the speech before it ended well earlier (a dip merged into one burst).
     const headInPause = !raw.some((b) => b.startUs <= S && S < b.endUs) && raw.filter((b) => b.endUs <= S).every((b) => b.endUs <= S - CUT_IN_PAUSE_US);
     for (const burst of bursts) {
       if (clip.headIsCut && !headInPause && burst.startUs < S - EDGE_TOLERANCE_US && burst.endUs > S + EDGE_TOLERANCE_US && S >= win.startUs && S < win.endUs) {
@@ -108,7 +96,6 @@ export function analyzeClip({ clip, tokens, windows, minGapUs = DEFAULTS.minGapU
       let split = false;
       for (let i = 0; i + 1 < inside.length; i++) {
         const gapUs = inside[i + 1].startUs - inside[i].endUs;
-        // A leading burst that is only the end of the previous word, and a second burst that is the next word, are inter-word pauses.
         const leadsFromPrevious = i === 0 && inside[0].startUs <= token.sourceStartUs + WORD_JOIN_US
           && Math.min(inside[0].endUs, token.sourceEndUs) - Math.max(inside[0].startUs, token.sourceStartUs) < LEADING_BURST_MAX_US
           && previous && Math.abs(token.sourceStartUs - previous.sourceEndUs) <= WORD_JOIN_US;
@@ -138,7 +125,6 @@ export function analyzeClip({ clip, tokens, windows, minGapUs = DEFAULTS.minGapU
       }
       if (from < to) gaps.push([from, to]);
       for (const [gs, ge] of gaps) {
-        // A gap touching the clip edge is the clipped-head / clipped-tail case, not an unrecognized word.
         if (ge - gs < UNCOVERED_MIN_US || gs - S < EDGE_TOLERANCE_US || E - ge < EDGE_TOLERANCE_US) continue;
         const before = kept.length > 0 && ge <= kept[0].sourceStartUs + TOKEN_PAD_US;
         add({ reason: before ? "speech-before-first-word" : "uncovered-speech", severity: ge - gs < UNCOVERED_WARN_US ? "info" : "warn", sourceUs: gs, word: null, burst: { startUs: gs, endUs: ge }, wordsAround: wordsAround(gs, ge) });
@@ -150,14 +136,12 @@ export function analyzeClip({ clip, tokens, windows, minGapUs = DEFAULTS.minGapU
 
 export function findFfmpeg(env = process.env, { platform = process.platform, exists = existsSync } = {}) {
   if (env.SCLYP_FFMPEG) return exists(env.SCLYP_FFMPEG) ? env.SCLYP_FFMPEG : null;
-  if (platform === "win32") return exists(BUNDLED_FFMPEG) ? BUNDLED_FFMPEG : "ffmpeg"; // PATH fallback; a missing binary fails at spawn as UNAVAILABLE
-  // macOS / Linux: the app's ffmpeg directory override, the repo resource, the installed app bundle, Homebrew, then PATH.
+  if (platform === "win32") return exists(BUNDLED_FFMPEG) ? BUNDLED_FFMPEG : "ffmpeg";
   const candidates = [env.SCLYP_FFMPEG_DIR ? posix.join(env.SCLYP_FFMPEG_DIR, "ffmpeg") : null, BUNDLED_FFMPEG_UNIX,
     "/Applications/Sclyp.app/Contents/Resources/ffmpeg/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"];
   return candidates.find((candidate) => candidate && exists(candidate)) ?? "ffmpeg";
 }
 
-/** Decodes [startUs, startUs+durationUs) of a media file to 16 kHz mono s16le; resolves {samples: Int16Array}. */
 export function decodeWithFfmpeg(ffmpeg, file, startUs, durationUs) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(ffmpeg, ["-v", "error", "-nostdin", "-ss", (startUs / 1e6).toFixed(3), "-t", (durationUs / 1e6).toFixed(3), "-i", file,
@@ -177,22 +161,17 @@ export function decodeWithFfmpeg(ffmpeg, file, startUs, durationUs) {
   });
 }
 
-/** Resolves an asset's media file: explicit `mediaPaths[assetId]`, else `<dir>/<fileName>` in `mediaDirs`. The bridge never exposes absolute paths. */
 export async function resolveAssetFile(asset, { mediaPaths = {}, mediaDirs = [] }) {
   const candidates = [];
   if (mediaPaths[asset.id]) candidates.push(mediaPaths[asset.id]);
   if (asset.fileName) for (const dir of mediaDirs) candidates.push(join(dir, asset.fileName));
   for (const candidate of candidates) {
     if (!isAbsolute(candidate) || candidate.startsWith("\\\\") || !MEDIA_EXTENSIONS.has(extname(candidate).toLowerCase())) continue;
-    try { if ((await stat(candidate)).isFile()) return resolve(candidate); } catch { /* try the next candidate */ }
+    try { if ((await stat(candidate)).isFile()) return resolve(candidate); } catch {   }
   }
   return null;
 }
 
-/**
- * Whole audit. `data` = {clips: timeline clips, tokens: transcript tokens, assets: list_assets}; `decode(file, startUs, durationUs)` -> {samples}.
- * Returns {clips:[{clipId, assetId, timelineStartUs, flags}], summary:{flagged, checked}, unavailable?:[...]}.
- */
 export async function auditSpeechCuts(data, options, { decode, resolveFile }) {
   const edgeWindowUs = options.edgeWindowUs ?? DEFAULTS.edgeWindowUs; const minGapUs = options.minGapUs ?? DEFAULTS.minGapUs;
   const byClip = new Map();

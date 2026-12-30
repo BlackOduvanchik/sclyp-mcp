@@ -17,7 +17,6 @@ export function recipeStoreDir(env = process.env) {
   return join(env.XDG_DATA_HOME || join(home, ".local", "share"), "app.sclyp.desktop", "recipes");
 }
 
-/** The file's text and SHA-256 revision, null when absent; refuses a file over `max` before reading it whole. */
 async function readBounded(path, max, what) {
   let info;
   try { info = await stat(path); } catch (error) { if (error && error.code === "ENOENT") return null; throw error; }
@@ -38,7 +37,6 @@ async function readBounded(path, max, what) {
   } finally { await handle.close(); }
 }
 
-/** The store files in the shape native `nle_recipes_read_store` returns (no folder → an empty store). */
 export async function readRecipeStoreFiles(dir = recipeStoreDir()) {
   let names;
   try { names = await readdir(dir); } catch (error) { if (error && error.code === "ENOENT") return { folders: null, recipes: [], unreadable: [] }; throw error; }
@@ -52,7 +50,6 @@ export async function readRecipeStoreFiles(dir = recipeStoreDir()) {
   return { folders, recipes, unreadable };
 }
 
-/** History lines after `fromRevision` (raw JSON) as native `nle_recipe_history_read` returns them. */
 export async function readRecipeHistoryFile(id, fromRevision, dir = recipeStoreDir()) {
   if (!RECIPE_ID.test(id)) throw new Error("RECIPE_INVALID: bad recipe id");
   const file = await readBounded(join(dir, "history", `${id}.jsonl`), MAX_HISTORY, "the recipe history");

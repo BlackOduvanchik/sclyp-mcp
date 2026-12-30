@@ -2,15 +2,15 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "app.sclyp/sclyp",
   "title": "Sclyp",
-  "description": "Edit local video, record screens, track objects, add captions and prepare posts in Sclyp.",
-  "version": "0.5.117",
+  "description": "Record and edit video, find recipes, prepare posts and compare channel analytics in Sclyp.",
+  "version": "0.5.118",
   "websiteUrl": "https://sclyp.app/mcp/",
   "repository": { "url": "https://github.com/BlackOduvanchik/sclyp-mcp", "source": "github" },
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.117/sclyp.mcpb",
-      "fileSha256": "9b0f376ef73080e32c6051c7cd576ddf6dc9774196d4d29ad3629ff8dfa7261b",
+      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.118/sclyp.mcpb",
+      "fileSha256": "dc299c67be0f05ed2b2586a2b3debaa48ce15016b1661a2c9d3fbb5baa98c45e",
       "transport": { "type": "stdio" }
     }
   ]

@@ -61,7 +61,7 @@ Ask your agent to call `get_status` and tell you the Sclyp version. If it cannot
 
 ## Tools
 
-This server offers 242 tools. The plugin installed from Sclyp also has an app launcher. Here are some of the most useful tools.
+This server offers 264 tools. The plugin installed from Sclyp also offers `start_sclyp` when app launch is configured.
 
 | Group | What the agent does | Examples |
 | --- | --- | --- |
@@ -76,31 +76,50 @@ This server offers 242 tools. The plugin installed from Sclyp also has an app la
 | Screen recording | Asks to record; you approve and pick the source in Sclyp | `recording_start`, `recording_result` |
 | Problems and undo | Explains a failed step and undoes one chosen edit | `diagnose`, `problem_action`, `read_journal`, `revert_edit` |
 | Drafts and calendar | Checks which platforms and folders are available, prepares drafts and opens a review in Sclyp | `get_publication_access`, `prepare_publication`, `list_publications`, `request_publication_review` |
+| Recipe shop | Finds recipes, checks an installed recipe without editing and prepares a listing | `recipe_shop_search`, `recipe_shop_try`, `recipe_shop_prepare` |
+| Analytics | Compares videos and recipes on the channels you choose | `query_video_analytics`, `get_video_performance`, `get_recipe_performance` |
+| Evidence and notes | Checks a frame and adds a local note with the required permissions | `read_video_evidence`, `add_video_note` |
 | Review and export | Looks at frames, exports an MP4 and checks the file | `capture_frame`, `export_video`, `qa_file` |
 
-## Publishing in Sclyp 0.5.117
+## Video analytics and publishing in Sclyp 0.5.118
 
-The desktop app handles uploads. The agent can prepare drafts with your permission. You review the account and confirm each transfer in Sclyp. A date in the calendar alone never sends a video.
+Open **Video → Agent** to choose channels, folders and permissions. Start with a question like “Which of my last five Shorts held viewers longest? Show where the audience dropped off, and tell me which videos have no retention data.”
 
-- **Instagram Reels** supports scheduled publishing in the closed Instagram beta. Access requires a verified Sclyp email with beta access and a separate Meta invitation for a Creator or Business profile. Confirm the Reel now or schedule its upload. Keep Sclyp open and your computer awake and online. Instagram still needs time to process the video.
-- **TikTok Inbox** receives the video after you confirm. [Finish posting in TikTok](https://sclyp.app/tiktok/) on your phone.
-- **YouTube Shorts** requires a manual upload through YouTube Studio using your exported MP4.
+- **Analytics.** Give the agent access to the channels you want to compare. Keep YouTube figures separate from other platforms. It can check when the figures were collected, compare videos and editing recipes, and request a refresh where the provider allows it. YouTube retention depends on the data available for each video. Missing data stays separate from zero.
+- **Notes, files and frames.** Allow analytics edits separately to add local notes, rename a video in reports or export matching rows to CSV or JSON. Media access lets the agent inspect a cover or a frame from a verified export. These local changes leave the published post alone.
+- **Recipe shop.** Ask for a vertical interview recipe by topic, creator or rating. You choose what to add in Sclyp. The agent can test an installed recipe on a timeline without changing the project, or prepare a listing for you to review.
 
-See the [current publishing guide](https://sclyp.app/docs/publishing/) for availability and the steps in the app. Update the Sclyp app and this plugin together. A tool that is newer than your app reports an error.
+### Who sends the video?
+
+By default the agent can prepare drafts with your permission, and you review delivery in Sclyp. A calendar date alone never sends a file. For an upload you request, you can separately let the agent queue its own single-channel draft from a shared MP4 folder without another confirmation. Each destination has its own switch, off by default. A queued transfer still needs a delivery check.
+
+- **YouTube** uploads and scheduling require a Sclyp invitation and a connected channel. You can also authorize a specific series in advance. Without access, upload the exported MP4 yourself in YouTube Studio.
+- **Instagram Reels** requires access to the closed Instagram beta and a separate Meta invitation for a Creator or Business profile. Keep Sclyp open and your computer awake and online for a scheduled upload. A Trial Reel needs an eligible profile.
+- **TikTok Inbox** transfers the video only. [Finish the post in TikTok](https://sclyp.app/tiktok/) on your phone. Direct Post requires separate access and your review.
+
+See the [publishing guide](https://sclyp.app/docs/publishing/) for platform availability. Update Sclyp and the plugin together, start a new local session and check `get_status`.
 
 ### По-русски
 
-Для [подключения ChatGPT](https://sclyp.app/ru/plugins/chatgpt/) на компьютере выберите Codex в разделе «Плагины Sclyp». Устанавливать Claude не нужно. [Отслеживание объектов](https://sclyp.app/ru/features/tracking/) помогает удерживать человека в кадре и привязывать графику к движущемуся предмету. [Автопостинг Instagram Reels](https://sclyp.app/ru/docs/publishing/) по расписанию доступен в закрытой бете. Публикацию в TikTok завершают на телефоне, а на YouTube ролик загружают через YouTube Studio.
+Для [подключения ChatGPT](https://sclyp.app/ru/plugins/chatgpt/) на компьютере выберите Codex в разделе «Плагины Sclyp». [Отслеживание объектов](https://sclyp.app/ru/features/tracking/) позволяет закрепить подпись на движущемся предмете.
+
+В Sclyp 0.5.118 откройте «Видео → Агент» и выберите каналы для сравнения. Например, попросите найти самый резкий спад на графике удержания зрителей в YouTube. Если данных об удержании нет, агент сообщит об этом. Для просмотра кадров и для работы с заметками и выгрузками нужны отдельные разрешения. В магазине можно подобрать рецепт монтажа по автору и оценкам.
+
+[Отправку видео](https://sclyp.app/ru/docs/publishing/) по умолчанию подтверждаете вы. Вы можете отдельно разрешить агенту отправлять видео по вашей просьбе без повторного подтверждения. Для этого агент должен сам создать черновик для одного канала из MP4 в общей папке. Для YouTube и закрытой бета-версии Instagram нужны отдельные приглашения. Для Instagram также примите приглашение от Meta. Без доступа к YouTube загрузите MP4 через YouTube Studio. Для отправки Reels по расписанию оставьте Sclyp открытым, а компьютер включённым и подключённым к интернету. Через TikTok Inbox передаётся только видео. Завершите публикацию в TikTok на телефоне.
 
 ### Українською
 
-Щоб [підключити ChatGPT](https://sclyp.app/uk/plugins/chatgpt/) на комп’ютері, виберіть Codex у розділі «Плагіни Sclyp». Встановлювати Claude не потрібно. [Відстеження об’єктів](https://sclyp.app/uk/features/tracking/) допомагає тримати людину в кадрі й прив’язувати графіку до рухомого предмета. [Автопублікація Instagram Reels](https://sclyp.app/uk/docs/publishing/) за розкладом доступна в закритій бета-версії. Публікацію в TikTok завершують на телефоні, а на YouTube ролик завантажують через YouTube Studio.
+Щоб [підключити ChatGPT](https://sclyp.app/uk/plugins/chatgpt/) на комп’ютері, виберіть Codex у розділі «Плагіни Sclyp». [Відстеження об’єктів](https://sclyp.app/uk/features/tracking/) дає змогу прикріпити підпис до рухомого об’єкта.
+
+У Sclyp 0.5.118 відкрийте «Відео → Агент» і виберіть канали для порівняння. Наприклад, попросіть знайти найбільший спад на графіку утримання аудиторії в YouTube. Якщо даних про утримання аудиторії немає, агент повідомить про це. Для перегляду кадрів і для роботи з нотатками та експортом даних потрібні окремі дозволи. У магазині можна підібрати рецепт монтажу за автором і оцінками.
+
+За замовчуванням ви підтверджуєте [надсилання відео](https://sclyp.app/uk/docs/publishing/). Можна окремо дозволити агенту надсилати відео на ваше прохання без повторного підтвердження. Для цього агент має сам створити чернетку для одного каналу з файлу MP4 у спільній папці. Для YouTube і закритої бета-версії Instagram потрібні окремі запрошення. Для Instagram також прийміть запрошення від Meta. Без доступу до YouTube завантажте MP4 через YouTube Studio. Щоб надіслати Reels за розкладом, залиште Sclyp відкритим, а комп’ютер увімкненим і підключеним до інтернету. Через TikTok Inbox передається лише відео. Завершіть публікацію в TikTok на телефоні.
 
 ## What stays on your computer
 
-- Editing, transcription, tracking and export run locally in Sclyp. Some features download a model first. When you approve a social upload, the platform receives the selected video. For trial Reels, Sclyp temporarily stages the file as described in the [Instagram privacy notice](https://sclyp.app/privacy/#instagram).
-- The server talks only to the Sclyp app on `127.0.0.1`. The server has no analytics and downloads nothing.
-- Your agent receives the project details, transcripts and frames that it asks for, and may send them to its AI service. How that service keeps them depends on your account there.
+- Editing, transcription, tracking and export run locally in Sclyp. Some features download a model first. When you or an authorized agent start an upload, the platform receives the selected video. For trial Reels, Sclyp temporarily stages the file as described in the [Instagram privacy notice](https://sclyp.app/privacy/#instagram).
+- The server talks only to the Sclyp app on `127.0.0.1`. Sclyp contacts the selected platforms for authorized uploads and analytics requests.
+- Your agent receives the project details, transcripts, frames and authorized analytics it asks for, and may send them to its AI service. How that service keeps them depends on your account there.
 - `send_support_report` sends a message, and diagnostics if requested, to Sclyp support.
 - With MCP control on, the agent can edit and save projects without asking each time. Connect only an agent you trust.
 

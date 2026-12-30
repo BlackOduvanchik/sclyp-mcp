@@ -6,12 +6,10 @@ import { ACTIONS, ALIASES, BUCKETS, CODE, COMMANDS, ENUMS, ERRORS, ERROR_CLASSES
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const id = value => typeof value === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
-/** `tracks[*].clips[3].name`: where in a document, never a word that a person chose. */
 const place = /^[A-Za-z]{1,40}(?:\[(?:\*|\d{1,6})\])*(?:\.[A-Za-z]{1,40}(?:\[(?:\*|\d{1,6})\])*)*$/;
 const known = code => typeof code === "string" && (Object.hasOwn(ERRORS, code) || Object.hasOwn(LEGACY, code));
 const canonical = code => typeof code === "string" && Object.hasOwn(ALIASES, code) ? ALIASES[code] : code;
 const reference = () => Array.from(randomBytes(6), byte => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[byte & 31]).join("");
-// Only one bounded line from a complete application envelope. Never use a thrown message or a stack.
 const line = (value, max) => typeof value === "string" && value.trim() && value.length <= max &&
   !/[\\/\p{Cc}\p{Cf}]|%2f|%5c|\bos error\b|\bError:|@|\b(?:bearer|token|password|secret)\b|[a-f0-9]{48}/iu.test(value);
 
@@ -49,7 +47,7 @@ function receipt(code, row, message) {
     try {
       const old = JSON.parse(message.slice(message.indexOf("\n") + 1));
       if (old?.code === code) row = old;
-    } catch { /* Not a receipt. */ }
+    } catch {   }
   }
   const facts = {};
   if (code === "OPERATION_ALREADY_APPLIED" || (row.v === 1 && row.mutation === "applied")) {
@@ -88,8 +86,6 @@ function envelope(error, localText) {
   const facts = receipt(code, row, incoming.message);
   const applied = row.v === 1 && validRef && row.mutation === "applied" && count(facts.seq);
   const future = complete && !entry;
-  // A newer application can refine a known code. Respect its policy unless doing so
-  // could repeat a committed edit or a call whose delivery is uncertain.
   const uncertain = code === "TIMEOUT" || code === "BRIDGE_DISCONNECTED";
   const mutation = applied || meaning.outcome === "done" ? "applied" : uncertain ? "unknown" :
     complete ? row.mutation : meaning.outcome === "not_done" ? "not_applied" : "unknown";
@@ -98,8 +94,6 @@ function envelope(error, localText) {
     mutation === "unknown" && meaning.outcome !== "repeat_safe" && ["same_request", "after_ms"].includes(offered)
       ? "after_action" : offered;
   const ids = meaning.actions ?? [];
-  // An older adapter may know fewer actions than the app. Never accept tool names,
-  // arguments or consent from the transport. Keep narrowed offers (e.g. the current project holder).
   const actions = meaning.agentActions ? (applied ? [] : meaning.agentActions.map(key => ACTIONS[key]))
     : complete ? [...new Set(row.actions.slice(0, 16).map(a => a?.id))]
     .filter(key => typeof key === "string" && Object.hasOwn(ACTIONS, key) && (future || ids.includes(key))).map(key => ACTIONS[key])
@@ -109,7 +103,6 @@ function envelope(error, localText) {
   let hint = applied ? "Do not repeat this edit. Check the edit journal and get_state." :
     causeCode === "PROJECT_PATH_REQUIRED" ? "Use create_project for the first save of a blank montage or reels_create on a blank Reels workspace. Keep the current editor open." :
     !meaning.agentActions && complete && line(row.hint, 1000) ? row.hint : meaning.hint;
-  // The applied-edit and first-save rules above override the app hint. Keep only its fixed catalogue advice.
   if (complete && typeof row.hint === "string" && row.hint.endsWith(CATALOG_HINT) && !hint.endsWith(CATALOG_HINT)) {
     hint += " " + CATALOG_HINT;
   }
@@ -121,18 +114,54 @@ function envelope(error, localText) {
   };
 }
 
-export function errorResult(failure, localText, { publication = false, readOnly = false } = {}) {
+function analyticsAdvice(error, readOnly) {
+  const { code } = error;
+  if (readOnly) error.mutation = "not_applied";
+  if (code === "PUBLISH_UNCERTAIN") error.text = "Sclyp could not confirm the analytics result";
+  if (error.mutation === "applied") {
+    error.hint = "Do not repeat this local change. Inspect the current video and its revision.";
+  } else if (code === "PUBLISH_PERMISSION" || code === "PUBLISH_SIGNED_OUT") {
+    error.hint = code === "PUBLISH_PERMISSION"
+      ? "Check analytics and channel access. Reading notes requires access to every channel for the video. For add_video_note, rename_analytics_video, dismiss_failed_publication, link_video_publication and export_video_analytics, also check analyticsEdit. Evidence requires mediaEvidence. Only the user can grant access in Video → Agent."
+      : "Sign in to Sclyp and reconnect MCP after a sign-in change.";
+    return "get_publication_access to check current permissions.";
+  } else if (code === "PUBLISH_CONFLICT") {
+    error.hint = "Read the latest video revisions, then check the grouping and the post status. Do not replay a stale change.";
+  } else if (["PUBLISH_INVALID_MEDIA", "PUBLISH_FILE_CHANGED"].includes(code)) {
+    error.hint = "Check the selected version and the export in Sclyp. Do not substitute a different cut.";
+  } else if (["TIMEOUT", "BRIDGE_DISCONNECTED", "PUBLISH_CANCELLED", "PUBLISH_UNCERTAIN"].includes(code)) {
+    if (!readOnly) {
+      error.hint = "Check get_status.lateResults and get_video_performance before any retry. Reuse the same operationId only for identical arguments.";
+    } else {
+      if (code === "TIMEOUT" || code === "BRIDGE_DISCONNECTED") error.retry = "same_request";
+      error.hint = "This call only reads local analytics. No measurement can be inferred from a failed read.";
+      return "get_status to check connectivity before reading again.";
+    }
+  } else if (code.startsWith("PUBLISH_")) {
+    error.hint = "Check the local video, channel, date range and access in Sclyp before repeating the call.";
+    return "query_video_analytics to check the available records.";
+  } else {
+    return "get_status to check the desktop connection.";
+  }
+  return "get_video_performance to inspect the local video and revision.";
+}
+
+export function errorResult(failure, localText, { publication = false, readOnly = false, analytics = false, delivery } = {}) {
   const error = envelope(failure, localText);
-  // A read has no outcome to be unsure about: whatever the editor still does with it, nothing changes.
+  const analyticsNext = analytics && analyticsAdvice(error, readOnly);
+  const checkDelivery = delivery && (error.mutation === "applied" ||
+    ["TIMEOUT", "BRIDGE_DISCONNECTED", "PUBLISH_CANCELLED", "PUBLISH_UNCERTAIN"].includes(error.code));
   const unanswered = readOnly && !publication && (error.code === "TIMEOUT" || error.code === "BRIDGE_DISCONNECTED");
   if (unanswered) {
     error.mutation = "not_applied";
     error.retry = "same_request";
     error.hint = "This tool only reads, so nothing was changed. Repeat the call. If it runs out of time again, ask for less at once: a shorter range, one clip or a smaller limit.";
-  } else if (publication) {
-    // Older error catalogues direct every publishing failure to an editor.
-    // The account queue and folder grants can be checked without one.
-    if (error.mutation === "applied") {
+  } else if (publication && !analytics) {
+    if (checkDelivery) {
+      error.hint = "Check get_status.lateResults and get_publication_status for this draft. Never repeat an uncertain upload.";
+    } else if (delivery && error.code === "PUBLISH_PERMISSION") {
+      error.hint = "Check get_publication_access for agentEnabled, prepare, details, " + delivery.grant + " and access to the folder and channel. Only the owner can grant access in Video → Agent.";
+    } else if (error.mutation === "applied") {
       error.hint = "Do not repeat this action. Check list_publications and get_publication_status.";
     } else if (error.code === "PUBLISH_PERMISSION") {
       error.hint = "Use get_publication_access. If asked, use request_publication_access to open Video → Agent (Видео → Агент) for the user. Only the user can grant access to channels, folders or details.";
@@ -151,13 +180,14 @@ export function errorResult(failure, localText, { publication = false, readOnly 
   const media = !publication && error.code === "UNAVAILABLE" && ["MEDIA_OFFLINE", "MEDIA_RESOURCE_UNAVAILABLE"].includes(error.params?.mediaCode)
     ? error.params.mediaCode : undefined;
   if (media === "MEDIA_OFFLINE" && error.code === "UNAVAILABLE") {
-    // The general text of UNAVAILABLE calls it a fault of the app that no retry can end.
     error.retry = "after_action";
     error.text = "Media files of the timeline are missing, changed or not accessible";
     error.hint = "Nothing was exported. Ask the user for the original files, then use import_media of each with place none: the asset keeps its id. Then repeat the call.";
   }
   const { code, retry, retryAfterMs, ref, mutation, hint, causeCode, actions } = error;
-  const next = publication && (mutation === "applied" || ["PUBLISH_CANCELLED", "PUBLISH_UNCERTAIN"].includes(code))
+  const next = analyticsNext ? analyticsNext :
+    checkDelivery ? "get_publication_status to check this " + delivery.label + " delivery." :
+    publication && (mutation === "applied" || ["PUBLISH_CANCELLED", "PUBLISH_UNCERTAIN"].includes(code))
     ? "list_publications to check the calendar." :
     publication && code === "PUBLISH_PERMISSION" ? "get_publication_access to check current permissions." :
     publication && ["TIMEOUT", "BRIDGE_DISCONNECTED"].includes(code) ? "get_status to check lateResults." :
@@ -177,14 +207,11 @@ export function errorResult(failure, localText, { publication = false, readOnly 
     .flatMap(([why, key]) => error.params[key]?.length ? [why + " " + error.params[key].join(", ")] : []) : [];
   const consent = actions.some(a => a.consent === "ask") ? " Ask for permission before any action marked ask." : "";
   const reason = causeCode ?? media;
-  // Which check refused it: the rule ids of the application (ids only, at most three), so that the line a person or an
-  // agent reads first already names the argument, e.g. presentation.background.padding.range:0:0.2.
   const rules = Array.isArray(error.issues) ? error.issues.map(issue => issue.rule).filter(Boolean) : [];
   const first = code + ": " + error.text + (reason ? " (" + reason + ")" : "") + (offline.length ? "\nAssets: " + offline.join("; ") : "") +
     (rules.length ? "\nRefused by: " + rules.join(", ") : "") +
     "\nHint: " + hint + "\nNext: " + next + consent + "\nretry: " + retry + (retryAfterMs ? " (" + retryAfterMs + " ms)" : "") +
     ", ref: " + ref + ", mutation: " + mutation;
-  // Reserve space for a generated operation id and notices of cancelled writes.
   let second = JSON.stringify({ error });
   for (const key of ["params", "issues", "detail", "hint"]) {
     if (first.length + second.length < 8000) break;
@@ -194,8 +221,6 @@ export function errorResult(failure, localText, { publication = false, readOnly 
   return { isError: true, content: [{ type: "text", text: first }, { type: "text", text: second }] };
 }
 
-// A poll succeeded even when the worker failed. Repair legacy error strings here, without
-// touching job outputs, media, transcripts, or the admission and cancellation receipts.
 export function jobReceipt(value) {
   if (!record(value)) return value;
   const result = { ...value };
@@ -203,7 +228,6 @@ export function jobReceipt(value) {
     const source = record(row) ? row : { code: typeof row === "string" ? row.split(":", 1)[0] : "INTERNAL" };
     const code = known(canonical(source.code)) || (record(row) && typeof source.code === "string" && CODE.test(source.code)) ? source.code : "INTERNAL";
     const item = envelope(new BridgeError(code, undefined, undefined, { ...source, v: 1 }));
-    // Job snapshots have no problem id. An action requiring one is descriptive only.
     item.actions = item.actions.map(action => action.tool === "problem_action" ? { id: action.id, consent: action.consent } : action);
     if (typeof source.resumable === "boolean") item.resumable = source.resumable;
     if (["prepare", "audio", "decode", "picture", "encode", "verify", "join", "publish"].includes(source.stage) &&

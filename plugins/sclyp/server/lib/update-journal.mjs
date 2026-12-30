@@ -1,4 +1,3 @@
-// Offline observations only. The adapter supplies the app-local directory.
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { isAbsolute, join, parse, relative, resolve } from "node:path";
@@ -14,7 +13,6 @@ function check(ok) {
   if (!ok) throw new Error("Invalid update journal");
 }
 
-// Keep native u64 identifiers exact, including values above JS safe integers.
 function identifier(key, value, context) {
   if ((key === "id" || key === "operation") && typeof value === "number") {
     const digits = context?.source ?? (count(value) ? String(value) : "");
@@ -23,7 +21,6 @@ function identifier(key, value, context) {
   return value;
 }
 
-// JSON.parse alone silently takes the last of two contradictory fields.
 function parseRow(line) {
   const levels = [];
   for (const [token, quoted, colon] of line.matchAll(/("(?:\\.|[^"\\])*")(\s*:)?|[{}\[\]]/g)) {
@@ -116,7 +113,6 @@ export const UPDATE_ENDINGS = ["installed", "failed", "superseded", "unknown"];
 export const STEP_PROGRESS = ["running", "done", "stopped", "failed", "unknown"];
 export const ATTEMPT_PATTERN = "^[0-9a-f]{32}$";
 const attemptPattern = new RegExp(ATTEMPT_PATTERN);
-// A newer Sclyp can say a word that this adapter does not know. It is never repeated, and the rest of the reply is kept.
 const word = (value, words, other = "unknown") => {
   check(typeof value === "string");
   return words.includes(value) ? value : other;
@@ -128,12 +124,9 @@ export function updateReceipt(value, expectedId) {
   if (expectedId !== undefined) check(attemptId === expectedId && ["cancelling","cancelled","unknown"].includes(phase));
   return { attemptId, phase };
 }
-// A newer Sclyp has codes that this adapter does not know. The form alone keeps out text and paths.
 const knownCode = value => typeof value === "string" &&
   (CODE.test(value) || Object.hasOwn(LEGACY, value));
 
-// Treat even an authenticated reply as versioned input. Copy only verified
-// scalars. Neither error details nor an offered package URL are agent data.
 export function updateReply(value, probe) {
   const { installed, progress, offer, blockers, agentInstall, attempts, code, cached, adapter, restartRequired } = value;
   check(version(installed) && (code === null || knownCode(code)));
@@ -168,7 +161,6 @@ export function updateReply(value, probe) {
   });
   const result = { installed, ring: value.ring === null ? null : word(value.ring, ["beta"], null),
     phase: word(value.phase, UPDATE_PHASES), health: word(value.health, UPDATE_HEALTH), code,
-    // One that is not known still keeps the update away.
     blockers: [...new Set(blockers.map(item => word(item, UPDATE_BLOCKERS, "active_work")))],
     offer: offer && { version: offer.version, bytes: offer.bytes },
     progress: { receivedBytes: progress.receivedBytes, totalBytes: progress.totalBytes },

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sclyp",
-  "version": "0.5.117",
-  "description": "Record your screen, edit video, track objects and prepare posts in Sclyp on Windows or Mac.",
+  "version": "0.5.118",
+  "description": "Edit video, find recipes, compare results and prepare posts in Sclyp on Windows or Mac.",
   "author": {
     "name": "Sclyp",
     "url": "https://sclyp.app/"
@@ -13,6 +13,8 @@
     "screen-recorder",
     "object-tracking",
     "publishing",
+    "video-analytics",
+    "editing-recipes",
     "captions",
     "mcp"
   ],
@@ -20,8 +22,8 @@
     "com.openai": {
       "interface": {
         "displayName": "Sclyp",
-        "shortDescription": "Edit video, track objects and plan posts with Sclyp",
-        "longDescription": "Use Sclyp on this computer to record a demo, turn a stream into vertical clips, add captions, track objects, animate graphics and prepare posts for your review. In Sclyp, choose Settings → Application settings → Sclyp plugins → Codex. Start a new local chat to check the connection.",
+        "shortDescription": "Edit video, plan posts and compare results",
+        "longDescription": "Record a demo, cut a vertical clip, add captions and track a subject in Sclyp. Find editing recipes and compare performance on channels you choose. Review uploads in Sclyp or enable a separate permission for each destination. Choose Settings → Application settings → Sclyp plugins → Codex, then start a new local chat.",
         "developerName": "Sclyp",
         "category": "Productivity",
         "capabilities": [
@@ -36,7 +38,7 @@
         "defaultPrompt": [
           "Check my Sclyp connection and tell me the version.",
           "Track a moving object in my video and attach a label.",
-          "Record an app demo in presentation mode."
+          "Compare my five newest videos on one channel."
         ]
       }
     }

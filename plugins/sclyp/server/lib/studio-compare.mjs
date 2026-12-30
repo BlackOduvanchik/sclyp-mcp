@@ -9,8 +9,6 @@ const round = (n) => +n.toFixed(5);
 function centerDistance([ax, ay, aw, ah], [bx, by, bw, bh]) {
     return Math.hypot(ax - bx + (aw - bw) / 2, ay - by + (ah - bh) / 2);
 }
-/** The caller supplies paired absolute sample times. Compare within-shot displacement,
- * never the photographed subjects, expressions, words or aesthetic similarity. */
 export function compareStudioMeasurements(reference, result) {
     const pairs = [], warnings = [];
     let cameraPairs = 0, accentPairs = 0, refStart = -1, outStart = -1;
