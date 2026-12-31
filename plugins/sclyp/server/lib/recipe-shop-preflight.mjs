@@ -344,7 +344,7 @@ function parseRecipeText(source, id2) {
 }
 function parseRecipeValue(value, id2) {
   const fault = broken;
-  const recipe = exactKeys(value, "recipe", RECIPE_KEYS, ["autoLegacySlugs", "agentLegacySlugs"], fault);
+  const recipe = exactKeys(value, "recipe", RECIPE_KEYS, ["autoLegacySlugs", "agentLegacySlugs", "shopOrigin", "shopSource"], fault);
   if (recipe.schema !== 1) fault("recipe.schema must be 1");
   const recipeId = matching(recipe.id, "recipe.id", RECIPE_ID_PATTERN, fault);
   if (id2 !== void 0 && recipeId !== id2) fault(`recipe.id ${recipeId} does not match its file ${id2}`);
@@ -353,7 +353,11 @@ function parseRecipeValue(value, id2) {
   const legacySlugs = parseLegacySlugs(recipe.legacySlugs, "recipe.legacySlugs", fault);
   const autoLegacySlugs = recipe.autoLegacySlugs === void 0 ? [] : parseLegacySlugs(recipe.autoLegacySlugs, "recipe.autoLegacySlugs", fault).filter((slug) => legacySlugs.includes(slug));
   const agentLegacySlugs = recipe.agentLegacySlugs === void 0 ? [] : parseLegacySlugs(recipe.agentLegacySlugs, "recipe.agentLegacySlugs", fault).filter((slug) => legacySlugs.includes(slug) && !autoLegacySlugs.includes(slug));
+  const origin = recipe.shopOrigin;
+  const shopOrigin = isRecord(origin) && origin.copyId === recipeId && typeof origin.cardId === "string" && /^[a-z0-9_-]{1,64}$/i.test(origin.cardId) && typeof origin.version === "number" && Number.isSafeInteger(origin.version) && origin.version >= 0 ? { cardId: origin.cardId, version: origin.version, copyId: recipeId } : void 0;
   return withUnknown({
+    ...shopOrigin && { shopOrigin },
+    ...typeof recipe.shopSource === "string" && /^[a-z0-9_-]{1,64}$/i.test(recipe.shopSource) && { shopSource: recipe.shopSource },
     schema: 1,
     id: recipeId,
     slug: matching(recipe.slug, "recipe.slug", RECIPE_SLUG_PATTERN, fault),
@@ -371,7 +375,7 @@ function parseRecipeValue(value, id2) {
     createdAt: isoTime(recipe.createdAt, "recipe.createdAt", fault),
     updatedAt: isoTime(recipe.updatedAt, "recipe.updatedAt", fault),
     archived: flag(recipe.archived, "recipe.archived", fault)
-  }, recipe, RECIPE_KEYS, ["autoLegacySlugs", "agentLegacySlugs"]);
+  }, recipe, RECIPE_KEYS, ["autoLegacySlugs", "agentLegacySlugs", "shopOrigin", "shopSource"]);
 }
 function assertRecipeWritable(recipe, tooLarge = "The recipe would exceed 1 MiB") {
   const text3 = serializeRecipe(recipe);
@@ -390,6 +394,8 @@ function orderedRecipe(recipe) {
     if (key === "legacySlugs" && recipe.autoLegacySlugs?.length) ordered.autoLegacySlugs = recipe.autoLegacySlugs;
     if (key === "legacySlugs" && recipe.agentLegacySlugs?.length) ordered.agentLegacySlugs = recipe.agentLegacySlugs;
   }
+  if (recordedShopCard(recipe)) ordered.shopOrigin = recipe.shopOrigin;
+  if (recipe.shopSource) ordered.shopSource = recipe.shopSource;
   return restoreUnknown(ordered, keptOf(recipe));
 }
 function orderedItem(item) {
@@ -458,7 +464,7 @@ function loadRecipeStore(files) {
       unreadable.push({ id: file.id, error: error.message });
     }
   }
-  const slugs =   new Map();
+  const slugs =  new Map();
   for (const entry of [...recipes].sort((a, b) => a.recipe.createdAt.localeCompare(b.recipe.createdAt) || (a.recipe.id < b.recipe.id ? -1 : 1))) {
     if (!slugs.has(entry.recipe.slug)) slugs.set(entry.recipe.slug, entry);
   }
@@ -517,7 +523,7 @@ function recipeBrief(store, recipe) {
   return { format, preparation };
 }
 function effectiveEntries(chain) {
-  const items =   new Map();
+  const items =  new Map();
   chain.forEach((link, depth) => {
     for (const item of link.items) {
       const key = overrideKey(item);
@@ -549,7 +555,7 @@ function effectiveRecipe(store, handle) {
   for (const [key, { item }] of items) if (isActive(item)) itemHashes[key] = recipeSha256(recipeCanonicalJson(recipeOperationalItem(item)));
   return {
     recipe,
-    chain: chain.map((link) => ({ id: link.id, slug: link.slug, revision: link.revision })),
+    chain: chain.map((link) => compact({ id: link.id, slug: link.slug, revision: link.revision, shopCard: recordedShopCard(link), shopSource: link.shopSource })),
     stages,
     items: ordered,
     active,
@@ -557,6 +563,9 @@ function effectiveRecipe(store, handle) {
     itemHashes,
     effectiveHash: recipeEffectiveHash(itemHashes)
   };
+}
+function recordedShopCard(recipe) {
+  return recipe.shopOrigin?.copyId === recipe.id ? recipe.shopOrigin.cardId : void 0;
 }
 function recipesListResult(store, params) {
   const within = (folderId) => {
@@ -571,6 +580,7 @@ function recipesListResult(store, params) {
     id: recipe.id,
     slug: recipe.slug,
     title: recipe.title,
+    shopCard: recordedShopCard(recipe),
     description: recipe.description,
     brief: recipeBrief(store, recipe),
     folderId: recipe.folderId,
@@ -637,7 +647,7 @@ function knownStages(store, recipe) {
   return ids;
 }
 function inheritedItems(store, recipe) {
-  const map =   new Map();
+  const map =  new Map();
   try {
     const chain = resolutionChain(store, recipe, true).slice(0, -1);
     for (const link of chain) for (const item of link.items) map.set(overrideKey(item), { ...item, from: link.slug });
@@ -656,12 +666,12 @@ function withRecipe(store, next) {
 function linkIndex(recipe) {
   let index = linkIndexes.get(recipe);
   if (index) return index;
-  const counts =   new Map();
+  const counts =  new Map();
   for (const item of recipe.items) {
     const key = overrideKey(item);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  index =   new Map();
+  index =  new Map();
   for (const item of recipe.items) {
     const key = overrideKey(item);
     const entries = index.get(key) ?? [];
@@ -694,7 +704,7 @@ function confirmedInForce(store, recipe, keys, admitDuplicates = false) {
   } catch {
     return null;
   }
-  const rules =   new Map();
+  const rules =  new Map();
   for (const key of keys ?? new Set(chain.flatMap((link) => [...linkIndex(link).keys()]))) {
     const winner = winnerOf(chain, key);
     if (winner?.item.status === "confirmed") rules.set(key, { itemId: winner.item.id, from: winner.link.slug, origin: winner.link.id, content: confirmedContent(winner.item) });
@@ -704,8 +714,8 @@ function confirmedInForce(store, recipe, keys, admitDuplicates = false) {
 function changedOwnKeys(previous, next) {
   const before = linkIndex(previous);
   const after = linkIndex(next);
-  const changed =   new Set();
-  for (const key of   new Set([...before.keys(), ...after.keys()])) {
+  const changed =  new Set();
+  for (const key of  new Set([...before.keys(), ...after.keys()])) {
     const was = before.get(key) ?? [];
     const is = after.get(key) ?? [];
     if (was.length !== is.length || was.some((entry, index) => entry.item !== is[index].item || entry.skippable !== is[index].skippable)) changed.add(key);
@@ -721,7 +731,7 @@ function changedChainKeys(before, previous, after, written) {
   } catch {
     return null;
   }
-  const changed =   new Set();
+  const changed =  new Set();
   for (const key of new Set([...was, ...is].flatMap((link) => [...linkIndex(link).keys()]))) {
     const a = winnerOf(was, key);
     const b = winnerOf(is, key);
@@ -740,8 +750,8 @@ function assertConfirmedInForceKept(before, after, written, previous, context, q
     let old = own2 && !previous ? null : confirmedInForce(before, own2 ? previous : beforeOf(recipe.id) ?? recipe, keys, true);
     if (old === null) old = confirmedInForce(baseline, own2 ? settled : recipe, keys);
     if (old === null) return;
-    const now = confirmedInForce(after, recipe, keys) ??   new Map();
-    for (const key of   new Set([...old.keys(), ...now.keys()])) {
+    const now = confirmedInForce(after, recipe, keys) ??  new Map();
+    for (const key of  new Set([...old.keys(), ...now.keys()])) {
       const was = old.get(key);
       const is = now.get(key);
       if (was && is && was.content === is.content && was.origin === is.origin) continue;
@@ -779,7 +789,7 @@ function assertConfirmedInForceKept(before, after, written, previous, context, q
     check(recipe, narrow);
   }
 }
-function recipeSlugFromTitle(store, title, reserved =   new Set()) {
+function recipeSlugFromTitle(store, title, reserved =  new Set()) {
   const base = Array.from(title.toLowerCase()).map((symbol) => TRANSLIT[symbol] ?? symbol).join("").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56).replace(/-+$/g, "");
   const root = RECIPE_SLUG_PATTERN.test(base) && base !== RECIPE_COMMON_SLUG ? base : `recipe-${base || "new"}`.slice(0, 56).replace(/-+$/g, "");
   const taken = (slug) => reserved.has(slug) || store.recipes.some((entry) => entry.recipe.slug === slug || entry.recipe.legacySlugs.includes(slug));
@@ -810,7 +820,7 @@ function parseRecipeBundle(input) {
   unique(folders.map((folder) => folder.id), "bundle.folders", unusable);
   for (const folder of folders) {
     if (folder.parentId !== null && !folders.some((other) => other.id === folder.parentId)) unusable(`bundle folder ${folder.id} names a parent the bundle does not hold`);
-    const seen =   new Set();
+    const seen =  new Set();
     for (let at = folder.id; at !== null; at = folders.find((other) => other.id === at)?.parentId ?? null) {
       if (seen.has(at)) unusable("bundle folders form a cycle");
       seen.add(at);
@@ -857,7 +867,7 @@ function planRecipeImport(store, request, context, newId) {
   if (store.recipes.length + store.unreadable.length + bundle.recipes.length > RECIPE_LIMITS.recipes)
     fail("RECIPE_LIMIT", `The store holds at most ${RECIPE_LIMITS.recipes} recipes; this import would make ${store.recipes.length + store.unreadable.length + bundle.recipes.length}`);
   const folders = store.folders.folders.map((folder) => ({ ...folder }));
-  const folderIds =   new Map();
+  const folderIds =  new Map();
   if (folders.length + bundle.folders.length > RECIPE_LIMITS.folders) fail("RECIPE_LIMIT", `The store holds at most ${RECIPE_LIMITS.folders} folders`);
   const depth = (id2) => {
     let count = 0;
@@ -877,9 +887,9 @@ function planRecipeImport(store, request, context, newId) {
     folderIds.set(folder.id, id2);
   }
   const answered = (name) => store.recipes.some((entry) => entry.recipe.slug === name || entry.recipe.legacySlugs.includes(name)) || Boolean(store.duplicates?.some((entry) => entry.recipe.slug === name));
-  const planned =   new Set();
-  const slugs =   new Map();
-  const ids =   new Map();
+  const planned =  new Set();
+  const slugs =  new Map();
+  const ids =  new Map();
   const taken = (slug) => slug === RECIPE_COMMON_SLUG || planned.has(slug) || Boolean(context.legacyNames?.has(slug)) || answered(slug);
   for (const { recipe } of bundle.recipes) {
     let slug = recipe.slug;
@@ -940,7 +950,7 @@ function planRecipeImport(store, request, context, newId) {
     const unvouched = compact({ ...moved, source: importedSource(item), reason: importedReason(item), confirmedVia: void 0, confirmation: void 0 });
     return isActive(item) ? compact({ ...unvouched, status: "draft", needsReview: true }) : compact({ ...unvouched, needsReview: void 0 });
   };
-  const legacyClaimed =   new Set();
+  const legacyClaimed =  new Set();
   let created = bundle.recipes.map((entry) => {
     const source = entry.recipe;
     const slug = slugs.get(source.slug);
@@ -1005,8 +1015,8 @@ function planRecipeImport(store, request, context, newId) {
   created = created.map((recipe) => pending.recipes.find((entry) => entry.recipe.id === recipe.id).recipe);
   for (const recipe of created) {
     const bare = { ...recipe, items: [] };
-    const was = confirmedInForce(withRecipe(pending, bare), bare, null) ??   new Map();
-    const is = confirmedInForce(pending, recipe, null) ??   new Map();
+    const was = confirmedInForce(withRecipe(pending, bare), bare, null) ??  new Map();
+    const is = confirmedInForce(pending, recipe, null) ??  new Map();
     for (const [key, rule] of was) {
       const now = is.get(key);
       if (createdIds.has(rule.origin) || now && now.content === rule.content && now.origin === rule.origin) continue;
@@ -1146,7 +1156,7 @@ var init_core = __esm({
     oneOf = (value, path, values, fault = bad) => values.includes(value) ? value : fault(`${path} must be one of ${values.join(", ")}`);
     flag = (value, path, fault = bad) => typeof value === "boolean" ? value : fault(`${path} must be a boolean`);
     unique = (values, path, fault = bad) => {
-      const seen =   new Set();
+      const seen =  new Set();
       for (const value of values) {
         if (seen.has(value)) fault(`${path} has a duplicate: ${value}`);
         seen.add(value);
@@ -1180,7 +1190,7 @@ var init_core = __esm({
 `;
     EMPTY_FOLDERS = { version: 1, revision: 0, folders: [] };
     recipeConfirmPolicy = (store) => store.folders.confirmPolicy ?? "quote";
-    recipeIndexes =   new WeakMap();
+    recipeIndexes =  new WeakMap();
     byId = (store, id2) => recipeIndex(store).get(id2);
     commonRecipe = (store) => store.recipes.find((entry) => entry.recipe.slug === RECIPE_COMMON_SLUG)?.recipe;
     isActive = (item) => RECIPE_ACTIVE_STATUSES.includes(item.status);
@@ -1199,7 +1209,7 @@ var init_core = __esm({
     recipeEffectiveHash = (itemHashes) => recipeSha256(recipeCanonicalJson(Object.keys(itemHashes).sort().map((key) => [key, itemHashes[key]])));
     folderPath = (store, folderId) => {
       const names = [];
-      const seen =   new Set();
+      const seen =  new Set();
       for (let id2 = folderId; id2 !== null && !seen.has(id2); ) {
         seen.add(id2);
         const folder = store.folders.folders.find((candidate) => candidate.id === id2);
@@ -1223,8 +1233,8 @@ var init_core = __esm({
     ];
     quoteField = (value, path) => text(value, path, RECIPE_LIMITS.quote, { multiline: true });
     isAgent = (author) => author.kind !== "user";
-    linkIndexes =   new WeakMap();
-    confirmedContents =   new WeakMap();
+    linkIndexes =  new WeakMap();
+    confirmedContents =  new WeakMap();
     chainHolds = (store, recipe, id2, admitDuplicates = false) => {
       try {
         return resolutionChain(store, recipe, admitDuplicates).some((link) => link.id === id2);
@@ -1372,8 +1382,8 @@ function techniqueCue(technique2, itemId, content, startUs, accentUs, endUs) {
   };
 }
 function decode(params) {
-  const values =   Object.create(null);
-  const direction =   Object.create(null);
+  const values =  Object.create(null);
+  const direction =  Object.create(null);
   const prefix2 = "tech.direction.";
   for (const [key, value] of Object.entries(params)) {
     if (key === "tech.direction") return invalid("Supply each tech.direction field separately");
@@ -1392,7 +1402,7 @@ function checkPortableRule(text3) {
     invalid("Use content, a relative duration and editable layers in the rule. Keep file names and example times in applied/evidence.");
 }
 function storyboard(occurrences, groups) {
-  const counts =   new Map();
+  const counts =  new Map();
   const rows = occurrences.map(({ option: option2, content, startUs: startUs2, accentUs, endUs: endUs2, notes }, planIndex) => {
     counts.set(option2, (counts.get(option2) ?? 0) + 1);
     const { group, variant, anchor, layers: layers2 } = option2.technique;
@@ -1451,7 +1461,7 @@ function storyboard(occurrences, groups) {
 }
 function planRecipeTechniques(effective, input) {
   if (!Array.isArray(input) || input.length > 200) return invalid("Provide at most 200 occurrences");
-  const groups =   new Map();
+  const groups =  new Map();
   const issues = [];
   const directionNeeded = [];
   for (const item of effective.active) {
@@ -1495,7 +1505,7 @@ function planRecipeTechniques(effective, input) {
     if (!option2 || cue.anchor !== option2.technique.anchor) return invalid("Select an active variant and its content anchor in " + group);
     return option2;
   };
-  const seen =   new Set();
+  const seen =  new Set();
   const occurrences = input.map((value) => {
     const cue = record(value, ["group", "variant", "proposalId", "anchor", "startUs", "accentUs", "endUs", "content", ...noteFields]);
     const option2 = choose(cue);
@@ -1852,7 +1862,7 @@ __export(studio_layout_exports, {
   studioLayoutSlots: () => studioLayoutSlots
 });
 function percentBindings(layers2) {
-  const bindings =   new Map();
+  const bindings =  new Map();
   const figures = [];
   for (const [i, layer2] of layers2.entries()) {
     if (layer2.kind !== "text" && layer2.kind !== "badge") continue;
@@ -1878,7 +1888,7 @@ function createStudioLayout(plan, durationUs) {
   if (!camera2 && !layers2.length) return null;
   const percent = percentBindings(layers2);
   const counter = { text: 0, badge: 0, image: 0, count: 0 };
-  const names =   new Map();
+  const names =  new Map();
   function name(kind, source) {
     const id2 = kind + ":" + source;
     if (!names.has(id2)) names.set(id2, kind + ++counter[kind]);
@@ -1905,7 +1915,7 @@ function createStudioLayout(plan, durationUs) {
 function studioLayoutSlots(layout2) {
   if (!object2(layout2) || layout2.version !== 1 || !Number.isSafeInteger(layout2.durationUs) || layout2.durationUs < 1 || !Array.isArray(layout2.layers) || layout2.layers.length > 96 || layout2.camera !== void 0 && !Array.isArray(layout2.camera) || layout2.stage !== void 0 && !Array.isArray(layout2.stage) || Object.keys(layout2).some((k) => !["version", "durationUs", "needsMask", "camera", "stage", "layers"].includes(k)))
     return bad2("is invalid or from another version");
-  const slots =   new Map();
+  const slots =  new Map();
   for (const [i, layer2] of layout2.layers.entries()) {
     if (!object2(layer2) || "text" in layer2 || "mediaId" in layer2 || "active" in layer2) return bad2("contains example data");
     if (!["text", "badge", "image", "grid"].includes(layer2.kind)) continue;
@@ -2180,6 +2190,8 @@ var ERRORS = {
   CAPTION_PREPARATION_STALLED: { "domain": "export", "class": "internal", "severity": "failed", "scope": "job", "evidence": "engine", "retry": "after_action", "outcome": "unknown", "actions": ["retry"], "text": { "ru": "Подготовка субтитров зависла", "uk": "Підготовка субтитрів зависла", "en": "Preparing the captions stalled" }, "note": { "ru": "Запустите экспорт ещё раз.", "uk": "Запустіть експорт ще раз.", "en": "Start the export again." } },
   EXPORT_AUDIO_CLIP_SKIPPED: { "domain": "export", "class": "degraded", "severity": "degraded", "scope": "job", "evidence": "environment", "retry": "no", "outcome": "unknown", "actions": ["show_clip"], "text": { "ru": "Видео сохранено без звука указанных клипов", "uk": "Відео збережено без звуку зазначених кліпів", "en": "The video was saved without sound from the listed clips" }, "note": { "ru": "Проверьте эти клипы перед публикацией.", "uk": "Перевірте ці кліпи перед публікацією.", "en": "Check these clips before publishing." } },
   EXPORT_AUDIO_FAILED: { "domain": "export", "class": "degraded", "severity": "failed", "scope": "job", "evidence": "environment", "retry": "after_action", "outcome": "unknown", "actions": ["send_report"], "text": { "ru": "Не удалось собрать звуковую дорожку", "uk": "Не вдалося зібрати звукову доріжку", "en": "The audio track could not be rendered" }, "note": { "ru": "Готовые фрагменты видео сохранены. Отправьте отчёт в поддержку.", "uk": "Готові фрагменти відео збережено. Надішліть звіт до служби підтримки.", "en": "Finished video segments are saved. Send a report to support." } },
+  EXPORT_BITRATE_EXCEEDED: { "domain": "export", "class": "degraded", "severity": "degraded", "scope": "job", "evidence": "engine", "retry": "no", "outcome": "done", "actions": [], "params": { "measuredKbps": "count", "requestedKbps": "count" }, "text": { "ru": "Битрейт видео вышел выше заданного: {measuredKbps} вместо {requestedKbps} кбит/с", "uk": "Бітрейт відео вийшов вищим за заданий: {measuredKbps} замість {requestedKbps} кбіт/с", "en": "The video bitrate came out above the requested one: {measuredKbps} instead of {requestedKbps} kbps" }, "note": { "ru": "Файл сохранён. Он больше, чем обещал расчёт размера.", "uk": "Файл збережено. Він більший, ніж обіцяв розрахунок розміру.", "en": "The file is saved. It is larger than the estimated size." } },
+  EXPORT_BITRATE_TOO_LOW: { "domain": "export", "class": "invalid_input", "severity": "failed", "scope": "job", "evidence": "engine", "retry": "after_action", "outcome": "not_done", "actions": ["send_report"], "params": { "requestedKbps": "count" }, "text": { "ru": "Проверка картинки не прошла при битрейте {requestedKbps} кбит/с", "uk": "Перевірка картинки не пройшла за бітрейту {requestedKbps} кбіт/с", "en": "The picture check failed at a bitrate of {requestedKbps} kbps" }, "note": { "ru": "Скорее всего, битрейт слишком мал: увеличьте его либо уменьшите разрешение или частоту кадров. Если ошибка остаётся и при высоком битрейте, отправьте отчёт.", "uk": "Найімовірніше, бітрейт замалий: збільште його або зменште роздільність чи частоту кадрів. Якщо помилка лишається і за високого бітрейту, надішліть звіт.", "en": "Most likely the bitrate is too low for this footage: raise it, or lower the resolution or frame rate. If it also fails at a high bitrate, send a report." } },
   EXPORT_CLICK_PLAN_INVALID: { "domain": "export", "class": "invalid_input", "severity": "refused", "scope": "job", "evidence": "document", "retry": "after_action", "outcome": "unknown", "actions": ["reload_editor", "send_report"], "text": { "ru": "Не удалось подготовить звуки щелчков для экспорта", "uk": "Не вдалося підготувати звуки клацань до експорту", "en": "Could not prepare click sounds for export" }, "note": { "ru": "Сохраните проект, заново откройте его и повторите экспорт. Отчёт можно отправить вручную.", "uk": "Збережіть проєкт, відкрийте його ще раз і повторіть експорт. Звіт можна надіслати вручну.", "en": "Save and reopen the project, then export again. You can send a report if you choose." } },
   EXPORT_COMPUTER_BUSY: { "domain": "export", "class": "busy", "severity": "failed", "scope": "job", "evidence": "timing", "retry": "after_ms", "retryAfterMs": 3e4, "outcome": "not_done", "actions": [], "text": { "ru": "Компьютер занят другими программами", "uk": "Комп'ютер зайнятий іншими програмами", "en": "The computer is busy with other programs" }, "note": { "ru": "Экспорт пойдёт дальше сам. Если закрыть тяжёлые программы, это будет быстрее.", "uk": "Експорт піде далі сам. Якщо закрити важкі програми, це буде швидше.", "en": "The export goes on by itself. Closing heavy programs makes it faster." } },
   EXPORT_DESTINATION_BUSY: { "domain": "export", "class": "busy", "severity": "refused", "scope": "job", "evidence": "timing", "retry": "after_ms", "retryAfterMs": 5e3, "outcome": "not_done", "actions": [], "params": { "name": "name" }, "agentPath": true, "text": { "ru": "Файл «{name}» уже экспортируется или ещё закрывается", "uk": "Файл «{name}» уже експортується або ще закривається", "en": "The file “{name}” is being exported, or is still closing" }, "note": { "ru": "Повторите чуть позже. Если файл всё ещё занят, выберите другое имя.", "uk": "Повторіть трохи пізніше. Якщо файл досі зайнятий, виберіть іншу назву.", "en": "Try again in a moment. If the file is still busy, choose another name." } },
@@ -2199,15 +2211,17 @@ var ERRORS = {
   EXPORT_MATTE_STALE: { "domain": "export", "class": "conflict", "severity": "refused", "scope": "asset", "evidence": "document", "retry": "after_action", "outcome": "not_done", "actions": [], "params": { "name": "name" }, "agentPath": true, "text": { "ru": "Вырезка человека из «{name}» не совпадает с видео по времени", "uk": "Вирізка людини з «{name}» не збігається з відео за часом", "en": "The cut-out person from “{name}” is out of step with the video" }, "note": { "ru": "Вырезка сделана старой версией Sclyp. Создайте её заново и повторите экспорт.", "uk": "Вирізку зроблено старою версією Sclyp. Створіть її знову й повторіть експорт.", "en": "It was made by an old version of Sclyp. Make the cut-out again, then export." } },
   EXPORT_MEDIA_WENT_OFFLINE: { "domain": "export", "class": "not_found", "severity": "failed", "scope": "asset", "evidence": "environment", "retry": "after_action", "outcome": "unknown", "actions": ["relink", "resume_export"], "text": { "ru": "Исходный файл стал недоступен", "uk": "Вихідний файл став недоступним", "en": "A source file went offline" }, "note": { "ru": "Укажите исходный файл и продолжите экспорт.", "uk": "Укажіть вихідний файл і продовжте експорт.", "en": "Locate the original file and resume export." } },
   EXPORT_OUTPUT_INVALID: { "domain": "export", "class": "degraded", "severity": "failed", "scope": "job", "evidence": "engine", "retry": "after_action", "outcome": "unknown", "actions": ["resume_export", "send_report"], "text": { "ru": "Готовое видео не прошло проверку", "uk": "Готове відео не пройшло перевірку", "en": "The exported video did not pass verification" }, "note": { "ru": "Sclyp не заменил файл. Повторите экспорт.", "uk": "Sclyp не замінив файл. Повторіть експорт.", "en": "Sclyp left the destination unchanged. Retry the export." } },
+  EXPORT_RATE_CONTROL_REFUSED: { "domain": "export", "class": "degraded", "severity": "degraded", "scope": "job", "evidence": "environment", "retry": "no", "outcome": "done", "actions": [], "text": { "ru": "Кодировщик не принял настройки кодирования", "uk": "Кодувальник не прийняв налаштування кодування", "en": "The encoder did not accept the encoding settings" }, "note": { "ru": "Файл сохранён. Его битрейт и размер могут отличаться от выбранных.", "uk": "Файл збережено. Його бітрейт і розмір можуть відрізнятися від вибраних.", "en": "The file is saved. Its bitrate and size may differ from what you chose." } },
   EXPORT_READS_FROM_START: { "domain": "export", "class": "busy", "severity": "failed", "scope": "job", "evidence": "timing", "retry": "after_ms", "retryAfterMs": 3e4, "outcome": "not_done", "actions": [], "text": { "ru": "Запись читается с самого начала", "uk": "Запис читається від самого початку", "en": "Reading the recording from its start" }, "note": { "ru": "В этом файле почти нет ключевых кадров, поэтому экспорт идёт дольше. Дождитесь его.", "uk": "У цьому файлі майже немає ключових кадрів, тому експорт триває довше. Дочекайтеся його.", "en": "This file has almost no key frames, so the export takes longer. Wait for it." } },
   EXPORT_SCRATCH_RESET: { "domain": "export", "class": "degraded", "severity": "degraded", "scope": "job", "evidence": "environment", "retry": "no", "outcome": "unknown", "actions": [], "text": { "ru": "Не удалось восстановить ход экспорта", "uk": "Не вдалося відновити перебіг експорту", "en": "The saved export progress could not be restored" }, "note": { "ru": "Sclyp выполнит экспорт с начала.", "uk": "Sclyp виконає експорт від початку.", "en": "Sclyp will start the export from the beginning." } },
   EXPORT_SEGMENT_UNRENDERABLE: { "domain": "export", "class": "degraded", "severity": "failed", "scope": "job", "evidence": "engine", "retry": "after_action", "outcome": "unknown", "actions": ["resume_export", "show_clip", "send_report"], "params": { "segment": "count", "segmentsDone": "count", "segmentsTotal": "count" }, "text": { "ru": "Часть ролика не удалось экспортировать", "uk": "Частину ролика не вдалося експортувати", "en": "A part of the video could not be exported" }, "note": { "ru": "Готовые части сохранены. Исправьте указанный клип и продолжите.", "uk": "Готові частини збережено. Виправте вказаний кліп і продовжіть.", "en": "The finished parts are kept. Fix the named clip and continue." } },
-  EXPORT_SETTING_INVALID: { "domain": "export", "class": "invalid_input", "severity": "refused", "scope": "job", "evidence": "document", "retry": "after_action", "outcome": "not_done", "actions": [], "params": { "setting": "enum:exportSetting" }, "text": { "ru": "Экспорт с такими настройками невозможен", "uk": "Експорт із такими налаштуваннями неможливий", "en": "An export with these settings is not possible" }, "note": { "ru": "Измените настройки экспорта и повторите.", "uk": "Змініть налаштування експорту й повторіть.", "en": "Change the export settings and try again." } },
+  EXPORT_SETTING_INVALID: { "domain": "export", "class": "invalid_input", "severity": "refused", "scope": "job", "evidence": "document", "retry": "after_action", "outcome": "not_done", "actions": [], "params": { "conflictsWith": "enum:exportSetting", "maximumKbps": "count", "minimumKbps": "count", "minimumMb": "count", "setting": "enum:exportSetting" }, "text": { "ru": "Экспорт с такими настройками невозможен", "uk": "Експорт із такими налаштуваннями неможливий", "en": "An export with these settings is not possible" }, "note": { "ru": "Измените настройки экспорта и повторите.", "uk": "Змініть налаштування експорту й повторіть.", "en": "Change the export settings and try again." } },
   EXPORT_SIZE_UNSUPPORTED: { "domain": "export", "class": "unsupported", "severity": "refused", "scope": "job", "evidence": "environment", "retry": "after_action", "outcome": "unknown", "actions": [], "params": { "height": "count", "width": "count" }, "text": { "ru": "Видео {width}×{height} не может записать ни один кодировщик", "uk": "Відео {width}×{height} не може записати жоден кодувальник", "en": "No encoder here can write a video of {width}×{height}" }, "note": { "ru": "Выберите меньшее разрешение или уменьшите холст.", "uk": "Виберіть меншу роздільність або зменште полотно.", "en": "Choose a lower resolution or make the canvas smaller." } },
   EXPORT_SOUND_MEMORY_BUSY: { "domain": "export", "class": "busy", "severity": "failed", "scope": "job", "evidence": "timing", "retry": "after_ms", "retryAfterMs": 3e4, "outcome": "not_done", "actions": ["resume_export"], "text": { "ru": "Память для звука занята другими видео", "uk": "Пам'ять для звуку зайнята іншими відео", "en": "Other videos are using the memory for sound" }, "note": { "ru": "Остановите воспроизведение в других окнах или дождитесь другого экспорта и запустите этот снова. Готовые части не пропадут.", "uk": "Зупиніть відтворення в інших вікнах або дочекайтеся іншого експорту й запустіть цей знову. Готові частини не зникнуть.", "en": "Pause the other windows or wait for the other export, then start this one again. Finished parts are not lost." } },
   EXPORT_SOUND_MEMORY_LOW: { "domain": "export", "class": "busy", "severity": "failed", "scope": "job", "evidence": "environment", "retry": "after_action", "outcome": "not_done", "actions": ["resume_export"], "text": { "ru": "Компьютеру не хватает свободной памяти для звука", "uk": "Комп'ютеру бракує вільної пам'яті для звуку", "en": "The computer has too little free memory for the sound" }, "note": { "ru": "Звуку большой записи нужно около 6 ГБ свободной памяти. Закройте другие программы и запустите снова. Готовые части не пропадут.", "uk": "Звуку великого запису потрібно близько 6 ГБ вільної пам'яті. Закрийте інші програми й запустіть знову. Готові частини не зникнуть.", "en": "The sound of a large recording needs about 6 GB of free memory. Close other programs, then start again. Finished parts are not lost." } },
   EXPORT_SOURCE_READ_TOO_LONG: { "domain": "export", "class": "unsupported", "severity": "failed", "scope": "asset", "evidence": "timing", "retry": "after_action", "outcome": "unknown", "actions": ["relink"], "text": { "ru": "Одна запись читается слишком долго", "uk": "Один запис читається надто довго", "en": "One recording takes too long to read" }, "note": { "ru": "В ней почти нет ключевых кадров, а нужное место далеко от начала. Пересохраните её с ключевыми кадрами и замените файл.", "uk": "У ньому майже немає ключових кадрів, а потрібне місце далеко від початку. Перезбережіть його з ключовими кадрами та замініть файл.", "en": "It has almost no key frames, and the part you use is far from its start. Save it again with key frames and replace the file." } },
   EXPORT_SYSTEM_SLEPT: { "domain": "export", "class": "degraded", "severity": "degraded", "scope": "job", "evidence": "environment", "retry": "no", "outcome": "unknown", "actions": [], "text": { "ru": "Экспорт продолжился после сна компьютера", "uk": "Експорт продовжився після сну комп’ютера", "en": "Export resumed after the computer woke up" }, "note": { "ru": "Sclyp заново обработал прерванный фрагмент.", "uk": "Sclyp повторно обробив перерваний фрагмент.", "en": "Sclyp rendered the interrupted part again." } },
+  EXPORT_TARGET_SIZE_EXCEEDED: { "domain": "export", "class": "degraded", "severity": "degraded", "scope": "job", "evidence": "engine", "retry": "no", "outcome": "done", "actions": [], "params": { "actualMb": "count", "targetMb": "count" }, "text": { "ru": "Файл больше цели: {actualMb} МБ вместо {targetMb} МБ", "uk": "Файл більший за ціль: {actualMb} МБ замість {targetMb} МБ", "en": "The file came out larger than the target: {actualMb} MB instead of {targetMb} MB" }, "note": { "ru": "Файл сохранён. Если размер важен, задайте меньше и экспортируйте снова.", "uk": "Файл збережено. Якщо розмір важливий, задайте менший і експортуйте знову.", "en": "The file is saved. If the size matters, set a smaller one and export again." } },
   EXPORT_TEXT_RASTER_TIMEOUT: { "domain": "export", "class": "degraded", "severity": "failed", "scope": "job", "evidence": "engine", "retry": "after_action", "outcome": "unknown", "actions": ["show_window", "resume_export"], "text": { "ru": "Не удалось подготовить текст клипа", "uk": "Не вдалося підготувати текст кліпу", "en": "The clip's text was not ready in time" }, "note": { "ru": "Откройте окно проекта и продолжите экспорт. Готовые части сохранены.", "uk": "Відкрийте вікно проєкту й продовжте експорт. Готові частини збережено.", "en": "Show the project window and resume the export. Finished segments are saved." } },
   EXPORT_TIMELINE_EMPTY: { "domain": "export", "class": "invalid_input", "severity": "refused", "scope": "job", "evidence": "document", "retry": "after_action", "outcome": "not_done", "actions": [], "text": { "ru": "В монтаже пока нечего экспортировать", "uk": "У монтажі поки немає чого експортувати", "en": "There is nothing to export yet" }, "note": { "ru": "Добавьте клипы на таймлайн и повторите экспорт.", "uk": "Додайте кліпи на таймлайн і повторіть експорт.", "en": "Add clips to the timeline, then export again." } },
   EXPORT_WORKER_CRASHED: { "domain": "export", "class": "degraded", "severity": "failed", "scope": "job", "evidence": "environment", "retry": "after_action", "outcome": "unknown", "actions": ["resume_export", "send_report"], "text": { "ru": "Обработка видео прервалась", "uk": "Обробка відео перервалася", "en": "Video rendering stopped unexpectedly" }, "note": { "ru": "Готовые части сохранены. Повторите экспорт.", "uk": "Готові частини збережено. Повторіть експорт.", "en": "Finished parts are kept. Retry the export." } },
@@ -2615,7 +2629,7 @@ var ERRORS = {
   UPDATE_TLS: { "domain": "update", "class": "offline", "severity": "failed", "scope": "app", "evidence": "timing", "retry": "after_action", "outcome": "unknown", "actions": ["retry_update"], "text": { "ru": "Не удалось установить защищённое соединение", "uk": "Не вдалося встановити захищене з’єднання", "en": "Could not connect securely to the update server" }, "note": { "ru": "Проверьте интернет и повторите попытку.", "uk": "Перевірте інтернет і повторіть спробу.", "en": "Check your connection and try again." } },
   UPDATE_USER_DECLINED: { "domain": "update", "class": "cancelled", "severity": "refused", "scope": "app", "evidence": "environment", "retry": "no", "outcome": "not_done", "actions": [], "text": { "ru": "Обновление отложено", "uk": "Оновлення відкладено", "en": "Update postponed" }, "note": { "ru": "Обновление можно установить позже в настройках Sclyp.", "uk": "Оновлення можна встановити пізніше в налаштуваннях Sclyp.", "en": "You can install the update later in Sclyp settings." } }
 };
-var ERROR_ENUMS = { "assetOfflineReason": ["missing", "changed", "denied"], "audioStage": ["filter", "speed", "clip"], "coreStage": ["apply", "validate"], "draftReason": ["draft", "staleFinalRecipe"], "envelopeTable": ["header", "programs", "sources", "targets", "passes", "layers", "issues", "strings", "uniforms"], "exitKind": ["browser_process_exited", "render_process_exited", "page_restarted", "restarts_gave_up"], "exportSetting": ["format", "quality", "frameRate", "audio", "loudness", "pipeline"], "listenerChannel": ["change", "commit", "project", "playback"], "openStep": ["webcam-recovery", "recording-sound"], "parkRule": ["media-data", "media-missing", "entity-id", "track-data", "clip-data", "source-range", "timeline-range", "held-frame", "hiding-effect", "effect-data", "transition", "composition", "pronunciation"], "previewCapability": ["webgl2"], "previewPeer": ["engine", "media"], "previewRung": ["safe", "frames-only"], "projectHolder": ["foreground", "background", "other-process"], "projectLevel": ["file", "folder", "volume", "network"], "projectMeasure": ["clips", "bytes"], "repairRule": ["media-offline", "media-data", "entity-id", "sequence-settings", "track-list", "active-sequence", "orphan-track", "source-range", "sequence-length", "project-data"], "revertEntity": ["clip", "effect", "track", "asset", "sequence"], "revertReason": ["changed", "overlap", "locked", "check"], "soundGap": ["source", "mix", "delivery"], "surface": ["main", "editor", "presentation", "montage", "reels", "recording", "overlay", "account", "support", "updates", "preview_worker"] };
+var ERROR_ENUMS = { "assetOfflineReason": ["missing", "changed", "denied"], "audioStage": ["filter", "speed", "clip"], "coreStage": ["apply", "validate"], "draftReason": ["draft", "staleFinalRecipe"], "envelopeTable": ["header", "programs", "sources", "targets", "passes", "layers", "issues", "strings", "uniforms"], "exitKind": ["browser_process_exited", "render_process_exited", "page_restarted", "restarts_gave_up"], "exportSetting": ["format", "quality", "frameRate", "audio", "loudness", "pipeline", "videoBitrate", "targetSize"], "listenerChannel": ["change", "commit", "project", "playback"], "openStep": ["webcam-recovery", "recording-sound"], "parkRule": ["media-data", "media-missing", "entity-id", "track-data", "clip-data", "source-range", "timeline-range", "held-frame", "hiding-effect", "effect-data", "transition", "composition", "pronunciation"], "previewCapability": ["webgl2"], "previewPeer": ["engine", "media"], "previewRung": ["safe", "frames-only"], "projectHolder": ["foreground", "background", "other-process"], "projectLevel": ["file", "folder", "volume", "network"], "projectMeasure": ["clips", "bytes"], "repairRule": ["media-offline", "media-data", "entity-id", "sequence-settings", "track-list", "active-sequence", "orphan-track", "source-range", "sequence-length", "project-data"], "revertEntity": ["clip", "effect", "track", "asset", "sequence"], "revertReason": ["changed", "overlap", "locked", "check"], "soundGap": ["source", "mix", "delivery"], "surface": ["main", "editor", "presentation", "montage", "reels", "recording", "overlay", "account", "support", "updates", "preview_worker"] };
 var ERROR_COMMANDS = [
   "abort_presentation_export_file",
   "add_recent_image_to_collage",
@@ -4187,7 +4201,7 @@ var alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 var reference = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => alphabet[byte % 32]).join("");
 var validRef = (value) => typeof value === "string" && /^[0-9A-HJKMNP-TV-Z]{6}$/.test(value);
 var object = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-var pages =   new WeakMap();
+var pages =  new WeakMap();
 var domCodes = {
   AbortError: "CANCELLED",
   NotAllowedError: "ACCESS_DENIED",
@@ -4198,7 +4212,7 @@ var domCodes = {
   TimeoutError: "TIMEOUT",
   InvalidStateError: "BUSY"
 };
-var details =   new WeakMap();
+var details =  new WeakMap();
 var commands = new Set(ERROR_COMMANDS);
 function registered(name) {
   if (typeof name !== "string") return;
@@ -4277,7 +4291,7 @@ function paramsFor(code, input) {
   }
   return Object.keys(result).length ? result : void 0;
 }
-var literals =   new Map([
+var literals =  new Map([
   ["NLE project already exists", "PROJECT_ALREADY_EXISTS"],
   ["Unsupported Sclyp NLE project", "UNSUPPORTED_VERSION"],
   ["Replacement asset fingerprint does not match the offline media", "MEDIA_RELINK_FINGERPRINT_MISMATCH"],
@@ -4405,7 +4419,7 @@ var queueRecipeWrite = (run) => {
   });
   return next;
 };
-var storeListeners =   new Set();
+var storeListeners =  new Set();
 var notify = (listeners) => {
   for (const listener of [...listeners]) {
     try {
@@ -4447,6 +4461,66 @@ function writeRecipeImport(host, apply) {
     }
   });
 }
+
+var requestCodes = [
+  "SHOP_SESSION",
+  "SHOP_ACCESS",
+  "SHOP_FORBIDDEN",
+  "SHOP_PAYMENT_REQUIRED",
+  "SHOP_NOT_FOUND",
+  "SHOP_LIMIT",
+  "SHOP_INVALID",
+  "SHOP_HANDLE_TAKEN",
+  "SHOP_CONFLICT",
+  "SHOP_UNAVAILABLE",
+  "SHOP_BUSY",
+  "SHOP_TIMEOUT"
+];
+var ShopRequestError = class _ShopRequestError extends Error {
+  code;
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+  static fromReply(value) {
+    return new _ShopRequestError(requestCodes.find((code) => value === code) ?? "SHOP_UNAVAILABLE");
+  }
+};
+var officialAuthor = { id: "sclyp", name: "Sclyp", handle: "sclyp" };
+var builtIn = [
+  ["talk", "talk", "9:16", 10, 3, 4, "Акцент на слове", "Подсветите ключевое слово маркером, вынесите его в отдельную строку или добавьте вывод под фразой."],
+  ["bold", "reels", "9:16", 10, 3, 5, "Крупный текст", "Крупная надпись на чёрно-белом видео. Выберите одно слово, две строки или заголовок с пояснением."],
+  ["guide", "youtube", "16:9", 13, 6, 7, "Урок по записи экрана", "Выделите действие на экране, добавьте подсказку внизу или покажите шаги списком справа."],
+  ["poster", "design", "16:9", 9, 3, 4, "Анонс события", "Разместите название, дату и место на весь экран, поверх видео или одной строкой внизу."],
+  ["unusual-v2", "reels", "9:16", 43, 20, 30, "Unusual V2", "Восемь фото собираются вокруг ведущего. Затем портрет сменяется коллажами на белом и кобальтовом фоне, а слова появляются в такт речи."]
+];
+var officialCards = builtIn.map(([key, category, format, items, variants, checks, title, description], i) => ({
+  id: "sclyp-" + key,
+  title,
+  description,
+  category,
+  format,
+  author: officialAuthor,
+  version: 2,
+  createdAt: key === "unusual-v2" ? Date.UTC(2026, 11, 30) : Date.UTC(2026, 11, 29) - i,
+  items,
+  checks,
+  variants,
+  cover: key === "unusual-v2",
+  ...key === "unusual-v2" && { previewMs: 23467, mediaVersion: "58ca9bcb03360a6a2eaf5d21cc5317b0a65168c925a39f3da04fd49087fecc5e" },
+  official: true,
+  own: false,
+  saved: false,
+  following: false,
+  rating: 0,
+  votes: 0,
+  myVote: null,
+  audience: "catalog",
+  status: "approved"
+}));
+var examples =  new Set(["sclyp-talk", "sclyp-bold", "sclyp-guide", "sclyp-poster"]);
+var isListedOfficial = (card) => card.official && card.audience === "catalog" && card.status === "approved" && !examples.has(card.id);
+var listedOfficialCards = officialCards.filter(isListedOfficial);
 
 var NLE_MCP_TOOL_NAMES = [
   "account_refresh",
@@ -4598,6 +4672,7 @@ var NLE_MCP_TOOL_NAMES = [
   "recipe_search",
   "recipe_shop_author",
   "recipe_shop_get",
+  "recipe_shop_install",
   "recipe_shop_prepare",
   "recipe_shop_search",
   "recipe_shop_try",
@@ -5432,8 +5507,8 @@ function parsePortableRecipe(input) {
     return { id: token(p.id, /^[a-z][a-z0-9-]{0,31}$/), title: prose(p.title, 60), order: number(p.order, order, order, true) };
   });
   unique2(stages.map((s) => s.id));
-  const items = [], variants =   new Set();
-  const byId2 =   new Map();
+  const items = [], variants =  new Set();
+  const byId2 =  new Map();
   let bytes = size(stages);
   for (const raw of list2(root.items, 1e3)) {
     const item = atRule(items.length, "content", () => step(raw, items.length));
@@ -5642,7 +5717,7 @@ function parameterSlot(key, value) {
   if (key.startsWith("sfx.") && !isPortableLink("sound", value)) return "sound";
 }
 function slotAllocator(counts) {
-  const slots =   new Map();
+  const slots =  new Map();
   return (kind, ref) => {
     const key = kind + "\n" + ref;
     const seen = slots.get(key);
@@ -5670,8 +5745,8 @@ function numberPublishedInputs(items) {
   }
 }
 function projection(rules, chain, transfer) {
-  const refs =   new Map();
-  const identities =   new Map();
+  const refs =  new Map();
+  const identities =  new Map();
   rules.forEach((rule, order) => {
     const id2 = transferableId(rule, order);
     if (refs.has(rule.id)) throw new ShopRecipeError("dependency", order + 1, "settings");
@@ -5679,10 +5754,10 @@ function projection(rules, chain, transfer) {
     identities.set(rule, { id: id2, order });
   });
   const slot = slotAllocator(transfer.slots);
-  const marked =   new Map();
+  const marked =  new Map();
   for (const [index, item] of rules.entries()) {
     const step2 = index + 1;
-    const links2 = [], required =   new Set();
+    const links2 = [], required =  new Set();
     for (const link of item.links) {
       known(link, step2);
       if (isPortableLink(link.kind, link.ref)) {
@@ -5823,7 +5898,7 @@ async function portable(store, recipe, transfer, effective = effectiveRecipe(sto
 function libraryLocations(store, effective) {
   const stages = new Map(effective.stages.map((s) => [s.id, s]));
   const titles = new Map(store.recipes.map((e) => [e.recipe.slug, e.recipe.title]));
-  const positions =   new Map(), locations = [];
+  const positions =  new Map(), locations = [];
   for (const item of effective.active) {
     const position = (positions.get(item.stage) ?? 0) + 1;
     positions.set(item.stage, position);
@@ -5932,15 +6007,24 @@ function newTitle(title, store) {
   }
   return name;
 }
-async function importShopRecipe(title, payload2, host, guard) {
+async function importShopRecipe(title, payload2, host, guard, options) {
+  let refusal;
+  const current = guard && (async () => {
+    try {
+      return await guard();
+    } catch (error) {
+      if (error instanceof ShopRequestError) refusal = error;
+      throw error;
+    }
+  });
   try {
-    if (guard && !await guard()) reject("unavailable");
+    if (current && !await current()) reject("unavailable");
     const recipe = parsePortableRecipe(payload2);
     const id2 = "r-" + crypto.randomUUID().replace(/-/g, "");
-    const now = (  new Date()).toISOString();
+    const now = ( new Date()).toISOString();
     const items = await importedItems(recipe, id2, now);
-    const legacyNames = new Set(RECIPE_LEGACY_TOPICS);
-    const result = await writeRecipeImport(await storeHost(host, guard), (store) => {
+    const legacyNames =  new Set([...RECIPE_LEGACY_TOPICS, ...options?.legacyNames ?? []]);
+    const result = await writeRecipeImport(await storeHost(host, current), (store) => {
       const name = newTitle(title, store);
       const slug = recipeSlugFromTitle(store, name, legacyNames);
       const source = {
@@ -5971,7 +6055,8 @@ async function importShopRecipe(title, payload2, host, guard) {
       const keys = new Set(base?.items.map((item) => item.id));
       if (items.some((item) => keys.has(item.id))) reject("dependency");
       const plan = planRecipeImport(store, request, {
-        author: { kind: "user" },
+        author: options?.author ?? { kind: "user" },
+        operationId: options?.operationId,
         today: now.slice(0, 10),
         now,
         legacyNames
@@ -5981,11 +6066,20 @@ async function importShopRecipe(title, payload2, host, guard) {
       const effective = effectiveRecipe(store, copy2);
       const own2 = new Set(copy2.items.map((i) => i.id));
       if (planRecipeTechniques(effective, []).issues.some((issue) => own2.has(issue.itemId))) reject("dependency");
-      return plan;
+      if (!options) return plan;
+      const shopOrigin = { cardId: options.cardId, version: options.version, copyId: copy2.id };
+      const entry = plan.created[0];
+      return { ...plan, created: [{
+        ...entry,
+        recipe: { ...copy2, shopOrigin },
+        history: options.quote ? { ...entry.history, quote: options.quote } : entry.history
+      }] };
     });
     const copy = result.created[0].recipe;
-    return { id: copy.id, title: copy.title };
+    return { id: copy.id, slug: copy.slug, title: copy.title, revision: copy.revision };
   } catch (error) {
+    if (refusal) throw refusal;
+    if (options?.author && error instanceof RecipeError && error.code === "RECIPE_LIMIT") throw error;
     return reject(failure(error));
   }
 }
@@ -6026,7 +6120,7 @@ function emptyLibrary() {
   };
 }
 async function requirements(recipe) {
-  const inputs =   new Map();
+  const inputs =  new Map();
   const assets = [];
   const layouts = [];
   function collect(text3, field2, position) {

@@ -61,7 +61,7 @@ Ask your agent to call `get_status` and tell you the Sclyp version. If it cannot
 
 ## Tools
 
-This server offers 264 tools. The plugin installed from Sclyp also offers `start_sclyp` when app launch is configured.
+This server offers 265 tools. The plugin installed from Sclyp also offers `start_sclyp` when app launch is configured.
 
 | Group | What the agent does | Examples |
 | --- | --- | --- |
@@ -76,18 +76,24 @@ This server offers 264 tools. The plugin installed from Sclyp also offers `start
 | Screen recording | Asks to record; you approve and pick the source in Sclyp | `recording_start`, `recording_result` |
 | Problems and undo | Explains a failed step and undoes one chosen edit | `diagnose`, `problem_action`, `read_journal`, `revert_edit` |
 | Drafts and calendar | Checks which platforms and folders are available, prepares drafts and opens a review in Sclyp | `get_publication_access`, `prepare_publication`, `list_publications`, `request_publication_review` |
-| Recipe shop | Finds recipes, checks an installed recipe without editing and prepares a listing | `recipe_shop_search`, `recipe_shop_try`, `recipe_shop_prepare` |
+| Recipe shop | Finds recipes, checks for local copies and installs a recipe you request | `recipe_shop_search`, `recipe_shop_get`, `recipe_shop_install` |
 | Analytics | Compares videos and recipes on the channels you choose | `query_video_analytics`, `get_video_performance`, `get_recipe_performance` |
 | Evidence and notes | Checks a frame and adds a local note with the required permissions | `read_video_evidence`, `add_video_note` |
 | Review and export | Looks at frames, exports an MP4 and checks the file | `capture_frame`, `export_video`, `qa_file` |
 
-## Video analytics and publishing in Sclyp 0.5.118
+## Sclyp 0.5.119
+
+Ask for an MP4 around 25 MB or choose a video bitrate. For Reels, the size applies to each file. The estimate includes audio. Check the actual size before sharing because an export can exceed the target.
+
+To add a recipe, ask the agent to install a specific item from the shop. Sclyp needs an open editor and a paid plan or an eligible promotion. It checks for an existing or likely copy before creating a local draft. Ask explicitly if you want another copy. A bookmark alone does not install a recipe.
+
+### Video analytics and publishing
 
 Open **Video → Agent** to choose channels, folders and permissions. Start with a question like “Which of my last five Shorts held viewers longest? Show where the audience dropped off, and tell me which videos have no retention data.”
 
 - **Analytics.** Give the agent access to the channels you want to compare. Keep YouTube figures separate from other platforms. It can check when the figures were collected, compare videos and editing recipes, and request a refresh where the provider allows it. YouTube retention depends on the data available for each video. Missing data stays separate from zero.
 - **Notes, files and frames.** Allow analytics edits separately to add local notes, rename a video in reports or export matching rows to CSV or JSON. Media access lets the agent inspect a cover or a frame from a verified export. These local changes leave the published post alone.
-- **Recipe shop.** Ask for a vertical interview recipe by topic, creator or rating. You choose what to add in Sclyp. The agent can test an installed recipe on a timeline without changing the project, or prepare a listing for you to review.
+- **Recipe shop.** Ask for a vertical interview recipe by topic, creator or rating. The agent can test an installed recipe on a timeline without changing the project, or prepare a listing for you to review.
 
 ### Who sends the video?
 
@@ -101,17 +107,25 @@ See the [publishing guide](https://sclyp.app/docs/publishing/) for platform avai
 
 ### По-русски
 
+Попросите агента экспортировать MP4 размером около 25 МБ или задайте битрейт видео. Для Reels размер указывается на каждый файл с учётом звука. Перед отправкой проверьте размер готового файла. Он может оказаться больше заданного.
+
+Чтобы установить рецепт из магазина, укажите агенту конкретный рецепт. Для этого нужен открытый редактор и доступ по подписке или подходящей акции. Перед созданием локального черновика Sclyp проверит, есть ли уже такая или похожая копия. Если нужна ещё одна, попросите об этом отдельно.
+
 Для [подключения ChatGPT](https://sclyp.app/ru/plugins/chatgpt/) на компьютере выберите Codex в разделе «Плагины Sclyp». [Отслеживание объектов](https://sclyp.app/ru/features/tracking/) позволяет закрепить подпись на движущемся предмете.
 
-В Sclyp 0.5.118 откройте «Видео → Агент» и выберите каналы для сравнения. Например, попросите найти самый резкий спад на графике удержания зрителей в YouTube. Если данных об удержании нет, агент сообщит об этом. Для просмотра кадров и для работы с заметками и выгрузками нужны отдельные разрешения. В магазине можно подобрать рецепт монтажа по автору и оценкам.
+В Sclyp 0.5.119 откройте «Видео → Агент» и выберите каналы для сравнения. Например, попросите найти самый резкий спад на графике удержания зрителей в YouTube. Если данных об удержании нет, агент сообщит об этом. Для просмотра кадров и для работы с заметками и выгрузками нужны отдельные разрешения. В магазине можно подобрать рецепт монтажа по автору и оценкам.
 
 [Отправку видео](https://sclyp.app/ru/docs/publishing/) по умолчанию подтверждаете вы. Вы можете отдельно разрешить агенту отправлять видео по вашей просьбе без повторного подтверждения. Для этого агент должен сам создать черновик для одного канала из MP4 в общей папке. Для YouTube и закрытой бета-версии Instagram нужны отдельные приглашения. Для Instagram также примите приглашение от Meta. Без доступа к YouTube загрузите MP4 через YouTube Studio. Для отправки Reels по расписанию оставьте Sclyp открытым, а компьютер включённым и подключённым к интернету. Через TikTok Inbox передаётся только видео. Завершите публикацию в TikTok на телефоне.
 
 ### Українською
 
+Попросіть агента експортувати MP4 розміром близько 25 МБ або задайте бітрейт відео. Для Reels розмір вказують для кожного файлу з урахуванням звуку. Перед надсиланням перевірте розмір готового файлу. Він може перевищити заданий.
+
+Щоб установити рецепт із магазину, вкажіть агенту конкретний рецепт. Для цього потрібен відкритий редактор і доступ за передплатою або відповідною акцією. Перед створенням локальної чернетки Sclyp перевірить, чи вже є така або схожа копія. Якщо потрібна ще одна, попросіть про це окремо.
+
 Щоб [підключити ChatGPT](https://sclyp.app/uk/plugins/chatgpt/) на комп’ютері, виберіть Codex у розділі «Плагіни Sclyp». [Відстеження об’єктів](https://sclyp.app/uk/features/tracking/) дає змогу прикріпити підпис до рухомого об’єкта.
 
-У Sclyp 0.5.118 відкрийте «Відео → Агент» і виберіть канали для порівняння. Наприклад, попросіть знайти найбільший спад на графіку утримання аудиторії в YouTube. Якщо даних про утримання аудиторії немає, агент повідомить про це. Для перегляду кадрів і для роботи з нотатками та експортом даних потрібні окремі дозволи. У магазині можна підібрати рецепт монтажу за автором і оцінками.
+У Sclyp 0.5.119 відкрийте «Відео → Агент» і виберіть канали для порівняння. Наприклад, попросіть знайти найбільший спад на графіку утримання аудиторії в YouTube. Якщо даних про утримання аудиторії немає, агент повідомить про це. Для перегляду кадрів і для роботи з нотатками та експортом даних потрібні окремі дозволи. У магазині можна підібрати рецепт монтажу за автором і оцінками.
 
 За замовчуванням ви підтверджуєте [надсилання відео](https://sclyp.app/uk/docs/publishing/). Можна окремо дозволити агенту надсилати відео на ваше прохання без повторного підтвердження. Для цього агент має сам створити чернетку для одного каналу з файлу MP4 у спільній папці. Для YouTube і закритої бета-версії Instagram потрібні окремі запрошення. Для Instagram також прийміть запрошення від Meta. Без доступу до YouTube завантажте MP4 через YouTube Studio. Щоб надіслати Reels за розкладом, залиште Sclyp відкритим, а комп’ютер увімкненим і підключеним до інтернету. Через TikTok Inbox передається лише відео. Завершіть публікацію в TikTok на телефоні.
 

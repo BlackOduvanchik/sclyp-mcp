@@ -152,7 +152,108 @@ const earlyGrowth = object({
   q1: optional(positive), q3: optional(positive), firstSignalAt: optional(instant),
   points: optional(list(object({ ...earlyValues, windowHours: optional(count), ageSeconds: count, observedAt: instant, views: count }), 1024)),
 });
+const outcomeCodes = ["ready", "notRequested", "unknown", "noRows", "allNull", "rejected", "notFound",
+  "noAccess", "quota", "unavailable", "invalidResponse", "error"];
+const outcome = oneOf(...outcomeCodes);
+const watchStatus = oneOf(...outcomeCodes, "unsupported", "permission");
+const periodGaps = ["outsidePeriod", "reportLag", "noRow", "missingViews", "noViews"];
+const periodStatus = oneOf("ready", "notRecorded", ...periodGaps);
+const refusalCodes = ["busy", "queueFull", "unsupported", "permission", "cooldown", "cancelled", "error",
+  "storage", "offline", "limited", "notFound", "partial", "fresh", ...periodGaps,
+  "noRows", "allNull", "rejected", "noAccess", "quota", "unavailable", "invalidResponse"];
+const refusal = oneOf(...refusalCodes);
+const decisionCode = oneOf(...refusalCodes, "ready", "unknown", "notRequested", "notRecorded");
+const decision = object({ reason: optional(decisionCode),
+  requested: optional(flag), decidedAt: optional(instant), retryAt: optional(instant) });
+const metricSource = matching(/^[a-z0-9_-]{1,64}(?:\.(?:averageViewDuration|averageViewPercentage|ig_reels_avg_watch_time|reels_skip_rate|ig_reels_video_view_total_time))?$/);
+const watchReason = oneOf(...refusalCodes, "notRecorded", "noData", "unknown", "notRequested", "notProvided");
+const watchMetric = (unit, measure) => object({
+  value: nullable(measure), unit: oneOf(unit), source: metricSource, measuredAt: optional(instant), reason: optional(watchReason),
+});
+const watchCurve = object({
+  from: day, to: day, source: optional(oneOf("youtube.audienceWatchRatio")), measuredAt: optional(instant), positionsMissing: optional(flag),
+  points: list(object({ elapsedRatio: rate, watchRatio: positive, atMs: optional(count), breakBefore: optional(flag) }), 256),
+  drops: list(object({ fromRatio: rate, toRatio: rate, fromMs: optional(count), toMs: optional(count), percentagePoints: positive }), 256),
+});
+const watch = object({
+  durationMs: optional(count), durationSource: optional(oneOf("inventory", "export")), linkedVersion: flag,
+  averageWatchMs: watchMetric("ms", positive), averageViewPercentage: watchMetric("percent", positive),
+  watchTimeMs: watchMetric("ms", positive), skipRate: watchMetric("ratio", rate),
+  completion: optional(object({ starts: count, completions: count })),
+  period: optional(object({ from: day, to: day, through: optional(day), measuredAt: optional(instant), status: periodStatus })),
+  playback: optional(object({ status: watchStatus, checkedAt: optional(instant) })), decision: optional(decision),
+  retentionCheck: object({ status: watchStatus, checkedAt: optional(instant) }),
+  curve: optional(watchCurve), lastCurve: optional(watchCurve),
+});
+const comparisonMetric = oneOf("averageWatchMs", "averageWatchShare", "skipRate");
+const watchComparisons = list(object({
+  postId: key, status: oneOf("ready", "fewVideos", "providerPolicy", "noAccess", "notProvided", "sharedCounter",
+    "unknownFormat", "noDuration", "tooEarly", "missedSample"),
+  ageHours: optional(oneOf(24, 72, 168, 672)), durationFromMs: optional(count), durationToMs: optional(count),
+  metrics: list(object({ metric: comparisonMetric, value: positive, measuredAt: instant }), 3),
+  groups: list(object({ recipeId: optional(recipeId), recipeName: optional(text(120)), revision: count,
+    effectiveHash: optional(effectiveHash), own: flag, videos: count,
+    metrics: list(object({ metric: comparisonMetric, median: optional(positive), samples: count,
+      confidence: oneOf("none", "limited", "established") }), 3) }), 12),
+}), 1000);
+
+function selectedDates(params, range) {
+  check(range.from <= range.to && (!params.from || range.from === params.from && range.to <= params.to));
+}
+function checkWatch(params, post) {
+  const w = post.watch;
+  if (!w) return;
+  for (const m of [w.averageWatchMs, w.averageViewPercentage, w.watchTimeMs, w.skipRate])
+    check(m.source.split(".")[0] === post.provider);
+  if (w.completion) check(w.completion.starts > 0 && w.completion.completions <= w.completion.starts);
+  if (w.period) selectedDates(params, w.period);
+  if (w.curve || w.lastCurve) {
+    check(post.provider === "youtube" && post.status === "published" && !(w.curve && w.lastCurve));
+    const r = w.curve ?? w.lastCurve;
+    const same = r.from === w.period?.from && r.to === w.period?.to;
+    check(r.from <= r.to && (w.curve ? same : !same));
+    check(r.positionsMissing ? !r.points.length && !r.drops.length : r.points.length > 0);
+    for (const [i, pt] of r.points.entries()) {
+      if (i) check(pt.elapsedRatio > r.points[i - 1].elapsedRatio);
+      if (pt.atMs != null) check(pt.atMs <= w.durationMs);
+    }
+    for (const d of r.drops) {
+      const i = r.points.findIndex(p => p.elapsedRatio === d.fromRatio);
+      const next = r.points[i + 1];
+      check(i >= 0 && next?.elapsedRatio === d.toRatio && !next.breakBefore && d.percentagePoints > 0);
+      if (d.fromMs != null || d.toMs != null) check(d.fromMs === r.points[i].atMs && d.toMs === next.atMs);
+    }
+  }
+}
+function checkVideoScope(params, result) {
+  check(!params.videoId || result.videoId === params.videoId);
+  const byPost = new Map(result.posts.map(p => [p.postId, p]));
+  check(byPost.size === result.posts.length);
+  if (params.postId) check(byPost.size === 1 && byPost.has(params.postId));
+  for (const p of result.posts) {
+    check((!params.targetId || p.targetId === params.targetId) && (!params.provider || p.provider === params.provider));
+    checkWatch(params, p);
+  }
+  const seen = new Set();
+  for (const row of result.watchComparisons ?? []) {
+    const p = byPost.get(row.postId);
+    check(p && !seen.has(row.postId) && (p.provider !== "youtube" || row.status === "providerPolicy"));
+    seen.add(row.postId);
+    if (row.status !== "ready" && row.status !== "fewVideos") {
+      check(!row.metrics.length && !row.groups.length);
+      continue;
+    }
+    check(row.ageHours && row.durationFromMs <= row.durationToMs && row.metrics.length);
+    for (const m of row.metrics) if (m.metric === "skipRate") rate(m.value);
+    for (const group of row.groups) for (const m of group.metrics) {
+      check(m.samples <= group.videos && (m.median != null) === (m.samples >= 3));
+      if (m.metric === "skipRate" && m.median != null) rate(m.median);
+    }
+  }
+}
+
 const post = object({
+  watch: optional(watch),
   earlyGrowth: optional(earlyGrowth),
   postId: key, versionId: key, targetId: key, provider: slug, mode: slug, status: slug,
   publishedAt: nullable(instant), updatedAt: nullable(instant), source: oneOf("delivery", "import", "manual"),
@@ -174,6 +275,7 @@ const version = object({
 const note = object({ text: text(1000), createdAt: instant, author: oneOf("user", "agent") });
 const customTitle = optional(read(value => validTitle(value) && value.trim() !== ""));
 const video = object({
+  watchComparisons: optional(watchComparisons),
   videoId: key, revision: count, title: text(1024), customTitle, publishedAt: nullable(instant),
   views: quantity, lift: nullable(positive), viral: flag,
   versions: list(version, 1000), posts: list(post, 1000), notes: list(note, 100), series,
@@ -301,7 +403,17 @@ const compactChannel = object({
   key: channelKey, targetId: key, provider: slug, label: text(512), status: slug, updatedAt: nullable(instant),
   ...identity, ...collectionState, medianViews: optional(positive), measuredPosts: optional(count), missing,
 });
+const briefWatch = object({
+  averageWatchMs: optional(positive), averageViewPercentage: optional(positive),
+  skipRate: optional(rate), watchTimeMs: optional(positive),
+  reasons: optional(object({ averageWatchMs: optional(watchReason), averageViewPercentage: optional(watchReason),
+    skipRate: optional(watchReason), watchTimeMs: optional(watchReason) })),
+  completion: optional(object({ starts: count, completions: count })),
+  retentionStatus: watchStatus, curveAvailable: flag, lastCurveAvailable: optional(flag),
+  periodStatus: optional(periodStatus), through: optional(day), reason: optional(decisionCode), retryAt: optional(instant),
+});
 const compactPost = object({
+  watch: optional(briefWatch),
   mode: optional(slug), earlyGrowth: optional(earlyGrowth),
   channel: channelKey, versionId: key, postId: key, status: optional(slug), publishedAt: nullable(instant),
   views: quantity, likes: quantity, comments: quantity, follows: quantity, durationMs: quantity,
@@ -331,6 +443,12 @@ function compactPage(params, value) {
       const c = byKey.get(p.channel);
       check(c && (!params.targetId || c.targetId === params.targetId) && (!params.provider || c.provider === params.provider));
       publicPost(p, c.provider);
+      if (p.watch) {
+        check(!p.status || p.status === "published" || p.status === "unavailable");
+        if (p.watch.curveAvailable || p.watch.lastCurveAvailable) check(c.provider === "youtube");
+        const plays = p.watch.completion;
+        if (plays) check(plays.starts > 0 && plays.completions <= plays.starts);
+      }
       used.add(c.key);
       for (const key of ["publishedAt", "views", "likes", "comments", "follows", "durationMs", "url", "viewsVsMedian"])
         if (p[key] == null) check(c.missing[key]);
@@ -343,8 +461,6 @@ const curve = object({
   from: day, to: day, updatedAt: instant, watchRatios: list(positive, 256),
   elapsedRatios: optional(list(rate, 256)), positionsMissing: optional(oneOf("notRecorded")),
 });
-const outcome = oneOf("ready", "notRequested", "unknown", "noRows", "allNull", "rejected", "notFound",
-  "noAccess", "quota", "unavailable", "invalidResponse", "error");
 const retentionFields = { status: outcome, daysStatus: outcome, checkedAt: optional(instant) };
 const retentionCheck = object({ ...retentionFields, from: optional(day), to: optional(day) });
 function checkCurve(r) {
@@ -353,14 +469,13 @@ function checkCurve(r) {
     r.elapsedRatios.every((x, i, xs) => !i || x > xs[i - 1]) : !!r.positionsMissing);
 }
 const requestId = matching(/^[a-f0-9]{32}$/);
-const refreshItem = object({ targetId: key, postId: optional(key), ...collectionState,
+const refreshItem = object({ targetId: key, videoId: optional(key), postId: optional(key), versionId: optional(key), ...collectionState,
+  from: optional(day), to: optional(day), requested: optional(flag), periodRequested: optional(flag), playbackRequested: optional(flag),
   queuedAt: optional(instant), startedAt: optional(instant), finishedAt: optional(instant),
   status: oneOf("queued", "running", "saved", "refused"),
-  reason: optional(oneOf("busy", "queueFull", "unsupported", "permission", "cooldown", "cancelled", "error",
-    "storage", "offline", "limited", "notFound", "partial", "fresh", "noViews", "rejected", "noAccess",
-    "quota", "unavailable", "invalidResponse")),
-  retryAt: optional(instant),
-  retention: optional(object({ ...retentionFields, from: day, to: day, curve: optional(curve) })),
+  reason: optional(refusal), retryAt: optional(instant),
+  retention: optional(object({ ...retentionFields, from: day, to: day, curve: optional(curve),
+    periodStatus: optional(periodStatus), through: optional(day), periodMeasuredAt: optional(instant), decision: optional(decision) })),
 });
 function refreshReply(params, value) {
   const result = object({ requestId, queuedAt: optional(instant), done: flag, results: list(refreshItem, 1024) })(value);
@@ -371,10 +486,16 @@ function refreshReply(params, value) {
     check(!params.targetId || params.targetId === row.targetId);
     check(!params.postId || params.postId === row.postId);
     check(params.requestId || !!row.postId === !!params.videoId);
+    if (row.videoId != null) check(row.postId && (!params.videoId || row.videoId === params.videoId));
+    if (row.postId) check(result.results.length === 1);
+    else check([row.versionId, row.from, row.to, row.requested, row.periodRequested, row.playbackRequested].every(v => v == null));
+    if (row.from != null || row.to != null) selectedDates(params, row);
     check((row.status === "refused") === !!row.reason);
     if (row.retention) {
       const r = row.retention;
-      check(row.postId && r.from <= r.to && (row.status === "saved" || row.status === "refused"));
+      check(row.postId && (row.status === "saved" || row.status === "refused"));
+      selectedDates(params, r);
+      if (row.from != null) check(r.from === row.from && r.to === row.to);
       if (r.curve) {
         check(r.from === r.curve.from && r.to === r.curve.to);
         checkCurve(r.curve);
@@ -385,7 +506,8 @@ function refreshReply(params, value) {
 }
 function placementDetails(raw, p) {
   const extra = object({ ...identity, channelLabel: optional(text(512)), publicUrl: optional(text(160)), urlMissing: optional(missingCode), durationMs: optional(count),
-    durationMissing: optional(missingCode), retentionCheck: optional(retentionCheck), latestRetention: optional(curve), retentionMissing: optional(missingCode) })(raw);
+    durationMissing: optional(missingCode), retentionCheck: optional(retentionCheck), latestRetention: optional(curve),
+    retentionMissing: optional(missingCode), retentionReason: optional(oneOf(...refusalCodes, "unknown", "notRequested", "notPublished", "notRecorded")) })(raw);
   if (extra.publicUrl != null) p.url = extra.publicUrl;
   delete extra.publicUrl;
   Object.assign(p, extra);
@@ -393,6 +515,10 @@ function placementDetails(raw, p) {
   const r = p.latestRetention;
   if (r || p.retentionCheck) check(p.provider === "youtube" && p.status === "published");
   if (r) checkCurve(r);
+  else if (p.provider === "youtube" && p.retentionMissing === "notRecorded") {
+    const why = p.retentionReason ?? p.retentionCheck?.status;
+    if (why && why !== "ready") p.retentionMissing = why;
+  }
 }
 
 function postLink(params, value) {
@@ -470,12 +596,12 @@ export function analyticsReply(method, params, value, frame) {
       if (params.growthInterval) return growthPage(params, value);
       if (params.detail !== "full" && value?.detail === "compact") return compactPage(params, value);
       const result = object({ ...summary, videos: list(video, params.limit ?? 10) })(value);
-      if (params.videoId !== undefined) check(result.videos.every(row => row.videoId === params.videoId));
+      for (const v of result.videos) checkVideoScope(params, v);
       return scopedReport(params, result);
     }
     case "publicationDesk.videoPerformance": {
       const result = video(value);
-      check(result.videoId === params.videoId);
+      checkVideoScope(params, result);
       result.posts.forEach((p, i) => placementDetails(value.posts[i], p));
       return result;
     }

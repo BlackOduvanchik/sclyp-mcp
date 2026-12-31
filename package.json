@@ -1,6 +1,6 @@
 {
   "name": "sclyp-mcp",
-  "version": "0.5.118",
+  "version": "0.5.119",
   "private": true,
   "description": "Sclyp MCP plugins for screen recording, video editing, recipe search, publishing and video analytics.",
   "type": "module",

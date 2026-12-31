@@ -23,7 +23,11 @@ Start a new session.
 
 Then ask the agent to call `get_status`. An answer with the Sclyp version means that the connection works.
 
-## Sclyp 0.5.118
+## Sclyp 0.5.119
+
+Ask for an MP4 around 25 MB or choose a video bitrate. For Reels, the size applies to each file. The estimate includes audio. Check the actual size before sharing because an export can exceed the target.
+
+To add a recipe, ask the agent to install a specific item from the shop. Sclyp needs an open editor and a paid plan or an eligible promotion. It checks for an existing or likely copy before creating a local draft. Ask explicitly if you want another copy. A bookmark alone does not install a recipe.
 
 In **Video → Agent**, choose the channels your agent can compare. Ask which clips gained views this week or where viewers left a YouTube video, if retention data is available. Allow edits separately for local notes and CSV or JSON exports. Media access controls covers and verified video frames. You can also ask for a recipe by creator or rating and try an installed recipe without changing your timeline.
 

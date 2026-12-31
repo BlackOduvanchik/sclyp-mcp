@@ -17,7 +17,7 @@ const properties = {
     description: "With video:true, suggest a cover frame in milliseconds from the start of the preview. Defaults to 0." },
 };
 
-function libraryDirectory(env) {
+export function libraryDirectory(env) {
   const dir = recipeStoreDir(env);
   const session = env.SCLYP_AGENT_BRIDGE_SESSION;
   if (env.SCLYP_RECIPES_DIR || !session) return dir;

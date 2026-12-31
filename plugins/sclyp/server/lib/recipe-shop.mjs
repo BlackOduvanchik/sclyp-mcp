@@ -86,7 +86,7 @@ export function parseShopDraftLink(input) {
         if (makeShopDraftLink(draft) === text)
             return draft;
     }
-    catch {   }
+    catch {  }
 }
 export const cleanBio = (v) => copy(v, 150);
 export function cleanName(value) {
@@ -209,7 +209,9 @@ export const officialCards = builtIn.map(([key, category, format, items, variant
     audience: "catalog", status: "approved",
 }));
 const examples = new Set(["sclyp-talk", "sclyp-bold", "sclyp-guide", "sclyp-poster"]);
-export const listedOfficialCards = officialCards.filter(card => !examples.has(card.id));
+export const isListedOfficial = (card) => card.official && card.audience === "catalog" &&
+    card.status === "approved" && !examples.has(card.id);
+export const listedOfficialCards = officialCards.filter(isListedOfficial);
 export const shopId = (s) => typeof s === "string" && /^[a-z0-9_-]{1,64}$/i.test(s);
 export const uuid = (s) => typeof s === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s);
 export function localCatalog(request) {

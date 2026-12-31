@@ -47,7 +47,7 @@ function receipt(code, row, message) {
     try {
       const old = JSON.parse(message.slice(message.indexOf("\n") + 1));
       if (old?.code === code) row = old;
-    } catch {   }
+    } catch {  }
   }
   const facts = {};
   if (code === "OPERATION_ALREADY_APPLIED" || (row.v === 1 && row.mutation === "applied")) {
@@ -146,8 +146,18 @@ function analyticsAdvice(error, readOnly) {
   return "get_video_performance to inspect the local video and revision.";
 }
 
-export function errorResult(failure, localText, { publication = false, readOnly = false, analytics = false, delivery } = {}) {
+export function errorResult(failure, localText, { publication = false, readOnly = false, analytics = false, shopRead = false, delivery, recipeAdvice } = {}) {
   const error = envelope(failure, localText);
+  const busyShop = shopRead && readOnly && error.code === "UNAVAILABLE" && error.mutation !== "applied";
+  if (busyShop) {
+    error.text = "The Recipe Shop is busy or took too long to answer.";
+    error.hint = "Wait before repeating the shop read. This says nothing about installation or account access.";
+    error.mutation = "not_applied";
+    error.class = "busy";
+    error.retry = "after_ms";
+    error.retryAfterMs = 10_000;
+    error.actions = [];
+  }
   const analyticsNext = analytics && analyticsAdvice(error, readOnly);
   const checkDelivery = delivery && (error.mutation === "applied" ||
     ["TIMEOUT", "BRIDGE_DISCONNECTED", "PUBLISH_CANCELLED", "PUBLISH_UNCERTAIN"].includes(error.code));
@@ -184,8 +194,9 @@ export function errorResult(failure, localText, { publication = false, readOnly 
     error.text = "Media files of the timeline are missing, changed or not accessible";
     error.hint = "Nothing was exported. Ask the user for the original files, then use import_media of each with place none: the asset keeps its id. Then repeat the call.";
   }
+  if (recipeAdvice) Object.assign(error, recipeAdvice);
   const { code, retry, retryAfterMs, ref, mutation, hint, causeCode, actions } = error;
-  const next = analyticsNext ? analyticsNext :
+  const next = recipeAdvice ? recipeAdvice.hint : analyticsNext ? analyticsNext :
     checkDelivery ? "get_publication_status to check this " + delivery.label + " delivery." :
     publication && (mutation === "applied" || ["PUBLISH_CANCELLED", "PUBLISH_UNCERTAIN"].includes(code))
     ? "list_publications to check the calendar." :
@@ -193,6 +204,7 @@ export function errorResult(failure, localText, { publication = false, readOnly 
     publication && ["TIMEOUT", "BRIDGE_DISCONNECTED"].includes(code) ? "get_status to check lateResults." :
     mutation === "applied" ? "get_state to check the applied edit. Do not repeat it." :
     ERRORS[code]?.scope === "account" && ERRORS[code].agentActions ? "account_status to check access and the available action." :
+    busyShop ? "Repeat this shop read once after the delay. If it fails again, keep the reference." :
     unanswered ? "get_status to check that the editor answers, then this call again." :
     media === "MEDIA_OFFLINE" ? "list_assets for the names and reasons of these assets (offlineReason)." :
     media === "MEDIA_RESOURCE_UNAVAILABLE" ? "list_assets to identify the source. Check access to the original file in the editor." :
