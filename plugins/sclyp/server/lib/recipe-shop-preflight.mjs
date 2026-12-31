@@ -4631,6 +4631,7 @@ var NLE_MCP_TOOL_NAMES = [
   "prepare_youtube_thumbnail_update",
   "preview_diagnostics",
   "preview_recover",
+  "preview_video",
   "problem_action",
   "pronunciation_read",
   "pronunciation_set",

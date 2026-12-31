@@ -23,7 +23,9 @@ Start a new session.
 
 Then ask the agent to call `get_status`. An answer with the Sclyp version means that the connection works.
 
-## Sclyp 0.5.119
+## Sclyp 0.5.120
+
+Ask “Show me the first five seconds with sound” or “Compare these two Reels cuts.” With `preview_video`, Sclyp renders a local MP4 for each cut. Your agent can show the videos in chat if the client supports playback, or link to the files. The edit stays unchanged. Nothing is uploaded.
 
 Ask for an MP4 around 25 MB or choose a video bitrate. For Reels, the size applies to each file. The estimate includes audio. Check the actual size before sharing because an export can exceed the target.
 

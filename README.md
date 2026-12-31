@@ -61,7 +61,7 @@ Ask your agent to call `get_status` and tell you the Sclyp version. If it cannot
 
 ## Tools
 
-This server offers 265 tools. The plugin installed from Sclyp also offers `start_sclyp` when app launch is configured.
+This server offers 266 tools. The plugin installed from Sclyp also offers `start_sclyp` when app launch is configured.
 
 | Group | What the agent does | Examples |
 | --- | --- | --- |
@@ -81,7 +81,9 @@ This server offers 265 tools. The plugin installed from Sclyp also offers `start
 | Evidence and notes | Checks a frame and adds a local note with the required permissions | `read_video_evidence`, `add_video_note` |
 | Review and export | Looks at frames, exports an MP4 and checks the file | `capture_frame`, `export_video`, `qa_file` |
 
-## Sclyp 0.5.119
+## Sclyp 0.5.120
+
+Ask “Show me the first five seconds with sound” or “Compare these two Reels cuts.” With `preview_video`, Sclyp renders a local MP4 for each cut. Your agent can show the videos in chat if the client supports playback, or link to the files. The edit stays unchanged. Nothing is uploaded.
 
 Ask for an MP4 around 25 MB or choose a video bitrate. For Reels, the size applies to each file. The estimate includes audio. Check the actual size before sharing because an export can exceed the target.
 
@@ -113,7 +115,9 @@ See the [publishing guide](https://sclyp.app/docs/publishing/) for platform avai
 
 Для [подключения ChatGPT](https://sclyp.app/ru/plugins/chatgpt/) на компьютере выберите Codex в разделе «Плагины Sclyp». [Отслеживание объектов](https://sclyp.app/ru/features/tracking/) позволяет закрепить подпись на движущемся предмете.
 
-В Sclyp 0.5.119 откройте «Видео → Агент» и выберите каналы для сравнения. Например, попросите найти самый резкий спад на графике удержания зрителей в YouTube. Если данных об удержании нет, агент сообщит об этом. Для просмотра кадров и для работы с заметками и выгрузками нужны отдельные разрешения. В магазине можно подобрать рецепт монтажа по автору и оценкам.
+Попросите агента показать первые пять секунд монтажа со звуком или сравнить две версии Reels. Команда `preview_video` сохранит отдельный MP4 для каждой версии на вашем компьютере. Агент покажет видео в чате, если клиент поддерживает воспроизведение, или даст ссылки на файлы.
+
+В Sclyp 0.5.120 откройте «Видео → Агент» и выберите каналы для сравнения. Например, попросите найти самый резкий спад на графике удержания зрителей в YouTube. Если данных об удержании нет, агент сообщит об этом. Для просмотра кадров и для работы с заметками и выгрузками нужны отдельные разрешения. В магазине можно подобрать рецепт монтажа по автору и оценкам.
 
 [Отправку видео](https://sclyp.app/ru/docs/publishing/) по умолчанию подтверждаете вы. Вы можете отдельно разрешить агенту отправлять видео по вашей просьбе без повторного подтверждения. Для этого агент должен сам создать черновик для одного канала из MP4 в общей папке. Для YouTube и закрытой бета-версии Instagram нужны отдельные приглашения. Для Instagram также примите приглашение от Meta. Без доступа к YouTube загрузите MP4 через YouTube Studio. Для отправки Reels по расписанию оставьте Sclyp открытым, а компьютер включённым и подключённым к интернету. Через TikTok Inbox передаётся только видео. Завершите публикацию в TikTok на телефоне.
 
@@ -125,7 +129,9 @@ See the [publishing guide](https://sclyp.app/docs/publishing/) for platform avai
 
 Щоб [підключити ChatGPT](https://sclyp.app/uk/plugins/chatgpt/) на комп’ютері, виберіть Codex у розділі «Плагіни Sclyp». [Відстеження об’єктів](https://sclyp.app/uk/features/tracking/) дає змогу прикріпити підпис до рухомого об’єкта.
 
-У Sclyp 0.5.119 відкрийте «Відео → Агент» і виберіть канали для порівняння. Наприклад, попросіть знайти найбільший спад на графіку утримання аудиторії в YouTube. Якщо даних про утримання аудиторії немає, агент повідомить про це. Для перегляду кадрів і для роботи з нотатками та експортом даних потрібні окремі дозволи. У магазині можна підібрати рецепт монтажу за автором і оцінками.
+Попросіть агента показати перші п’ять секунд монтажу зі звуком або порівняти дві версії Reels. Команда `preview_video` збереже окремий MP4 для кожної версії на вашому комп’ютері. Агент покаже відео в чаті, якщо клієнт підтримує відтворення, або надасть посилання на файли.
+
+У Sclyp 0.5.120 відкрийте «Відео → Агент» і виберіть канали для порівняння. Наприклад, попросіть знайти найбільший спад на графіку утримання аудиторії в YouTube. Якщо даних про утримання аудиторії немає, агент повідомить про це. Для перегляду кадрів і для роботи з нотатками та експортом даних потрібні окремі дозволи. У магазині можна підібрати рецепт монтажу за автором і оцінками.
 
 За замовчуванням ви підтверджуєте [надсилання відео](https://sclyp.app/uk/docs/publishing/). Можна окремо дозволити агенту надсилати відео на ваше прохання без повторного підтвердження. Для цього агент має сам створити чернетку для одного каналу з файлу MP4 у спільній папці. Для YouTube і закритої бета-версії Instagram потрібні окремі запрошення. Для Instagram також прийміть запрошення від Meta. Без доступу до YouTube завантажте MP4 через YouTube Studio. Щоб надіслати Reels за розкладом, залиште Sclyp відкритим, а комп’ютер увімкненим і підключеним до інтернету. Через TikTok Inbox передається лише відео. Завершіть публікацію в TikTok на телефоні.
 

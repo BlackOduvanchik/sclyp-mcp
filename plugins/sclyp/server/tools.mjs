@@ -1882,6 +1882,26 @@ ${result.text}` }],
       clipIds: { type: "array", items: id(), minItems: 1, maxItems: 64 },
     }), structured: result => result,
     description: "Inspect the resolved output slot without decoding media or reading pixels. Returns slot, timeUs, digest, items in paint order (bottom first) and issues. Each item gives clipId, trackId, kind, rect in sequence pixels, opacity, blend, snapped, culled (null, transparent or offCanvas) and privacy. Text rect excludes shadow and outline. No text content or paths. Up to 128 items and 64 issues, with omittedItems or omittedIssues counts. Filter by clipIds to narrow items and clip issues. The digest and global issues still describe the whole frame." },
+  { name: "preview_video", method: "preview.video", mutation: true, timeoutMs: 120_000, inputSchema: obj({
+      directory: absolutePath("Existing local output folder outside protected folders and .sclyp packages."),
+      operationId, expectedRevision: TRANSCRIPT_REVISION,
+      momentId: id("Reels moment to preview. Omit for the active timeline."),
+      compareMomentId: id("Reels moment to show before the primary cut. Produces separate before and after files."),
+      startUs: timeUs("Inclusive start in each timeline, in integer microseconds. Supply both bounds or neither."),
+      endUs: positiveUs("Exclusive end in each timeline, after startUs and within every selected cut."),
+      timeoutMs: { type: "integer", minimum: 0, maximum: 90_000, default: 60_000,
+        description: "Wait for playback files in milliseconds, shortened for the client deadline. Zero returns the job ID immediately." },
+    }, ["directory"]),
+    run(args, { request, operationId, callDeadline = Infinity }) {
+      const params = toolParams(this, args, operationId);
+      const wait = args.timeoutMs ?? this.inputSchema.properties.timeoutMs.default;
+      const remaining = Math.max(0, callDeadline - Date.now());
+      if (remaining < wait) params.timeoutMs = remaining;
+      return request(this.method, params, this.timeoutMs);
+    },
+    description: "Render a playable local MP4 with the timeline audio for review, leaving the project unchanged. Uses new files only. "
+      + "By default render the full active timeline. With compareMomentId render before and after over the same [startUs,endUs) interval, defaulting to the shorter duration. "
+      + "On done:false continue with wait_reels_job or get_job using jobId, even in Montage. On done:true check phase. For completed jobs show each result.files entry (label, path, durationUs) inline if supported, otherwise link to its local path. Never upload or publish a preview." },
   { name: "capture_frame", method: "preview.captureFrame", readOnly: true, timeoutMs: 60_000, inputSchema: obj({
       region: imageRegion,
       timeUs: timeUs("Frame time (default: playhead; with clipId the playhead kept inside that clip)."),
@@ -2630,7 +2650,7 @@ ${result.text}` }],
     description: "Includes the page-owned jobSessionId. Missing jobs fail JOB_LOST; inspect the timeline before retrying. Reels job snapshot {jobId, kind, phase: running|cancelling|completed|failed|cancelled, completed, total, message, result, failure, error, errorCode, cancellable}; failure as in get_job (null unless the job failed); errorCode is its code (NOT_FOUND, INVALID_REQUEST, REVISION_CONFLICT…; the code of the job's kind when the failure names none, e.g. EXPORT_FAILED), CANCELLED for a cancelled job, else null." },
   { name: "reels_cancel_job", method: "reels.jobCancel", inputSchema: obj({ jobId: { type: "string", minLength: 1 } }, ["jobId"]), description: "Cancel a running Reels job (transcription, moment export or dub)." },
   { name: "wait_reels_job", readOnly: true, inputSchema: waitSchema, run: waitForJob("reels.jobStatus"),
-    description: "JOB_LOST stops polling immediately; inspect the timeline before retrying. Poll a Reels job (reels_transcribe, reels_export_moments, reels_dub_apply) every second until completed, cancelled or failed (or timeoutMs elapses). Returns {done, phase, job}; job.result holds the outcome." },
+    description: "JOB_LOST stops polling immediately; inspect the timeline before retrying. Poll a Reels job (reels_transcribe, reels_export_moments, reels_dub_apply) or preview_video in either editor every second until completed, cancelled or failed (or timeoutMs elapses). Returns {done, phase, job}; job.result holds the outcome." },
   { name: "reels_captions_create", method: "reels.captions.create", mutation: true, timeoutMs: 120_000, inputSchema: obj({
       expectedRevision, operationId, clipIds: clipIds("Only these clips' transcript (default: the whole active timeline)."),
       source: { oneOf: [obj({ kind: { const: "transcript", type: "string" } }, ["kind"]),

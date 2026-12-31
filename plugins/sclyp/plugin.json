@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sclyp",
-  "version": "0.5.119",
+  "version": "0.5.120",
   "description": "Edit video, find recipes, compare results and prepare posts in Sclyp on Windows or Mac.",
   "author": {
     "name": "Sclyp",

@@ -2,6 +2,12 @@
 
 The version follows the Sclyp app release that the plugin was taken from.
 
+## 0.5.120
+
+Ask “Show me the first five seconds with sound” or “Compare these two Reels cuts.” With `preview_video`, Sclyp renders a local MP4 for each cut. Your agent can show the videos in chat if the client supports playback, or link to the files. The edit stays unchanged. Nothing is uploaded.
+
+Update Sclyp and the plugin together. Start a new session and call `get_status`. The standalone server now offers 266 tools.
+
 ## 0.5.119
 
 The public server offers 265 tools. Update Sclyp and the plugin together, start a new local session and call `get_status`.

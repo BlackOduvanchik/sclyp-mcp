@@ -3,14 +3,14 @@
   "name": "app.sclyp/sclyp",
   "title": "Sclyp",
   "description": "Record and edit video, find recipes, prepare posts and compare channel analytics in Sclyp.",
-  "version": "0.5.119",
+  "version": "0.5.120",
   "websiteUrl": "https://sclyp.app/mcp/",
   "repository": { "url": "https://github.com/BlackOduvanchik/sclyp-mcp", "source": "github" },
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.119/sclyp.mcpb",
-      "fileSha256": "2f948e8009b889cf29d7a5ba701e0cb652898fd2367c9067019579e03ae51276",
+      "identifier": "https://github.com/BlackOduvanchik/sclyp-mcp/releases/download/v0.5.120/sclyp.mcpb",
+      "fileSha256": "04711fdaa7210c0f7af24c8f94b3577b74b4652ab38f3053580bbaebe48aeacd",
       "transport": { "type": "stdio" }
     }
   ]

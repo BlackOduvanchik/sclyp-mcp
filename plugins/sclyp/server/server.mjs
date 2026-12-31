@@ -34,6 +34,7 @@ For a new Reels project call reels_create before further edits. For a blank mont
 4. On REVISION_CONFLICT re-read get_state (and read_timeline / read_clip) before retrying with the new revision.
 5. All times are integer microseconds; ranges are half-open [startUs, endUs).
 6. After edits, use capture_frame to visually verify the result (trackIds / clipId render only some tracks, ignoreTransform shows a clip full-frame; capture_source_frame shows a raw source frame, the coordinate space of set_region_blur). Effect keyframe times are clip-local (µs from the clip start), except set_zoom_keyframes points, which take timeline time; captions_auto_place (including dryRun) returns the report with done:true, or done:false + jobId to continue via wait_job (report in job.result); use wait_job after export_video and wait_reels_job after reels_transcribe / reels_export_moments.
+For a playable preview with sound use preview_video. For a Reels comparison pass compareMomentId (before) and momentId (after). On done:false use wait_reels_job. Show the local MP4s inline if supported, otherwise link to their paths. Never upload a preview.
 7. Track order: read_timeline tracks carry stackIndex (0 = top, rendered above every other visual track); track.reorder toIndex uses the same order. To line up recordings of the same moment (camera + screen), call sync_clips_by_audio (dryRun first if unsure); it may take up to a few minutes.
 8. Reels can be silent, musical, instructional or dialogue-led. For nonverbal footage use capture_frame and visual changes to select action and holds, preserve room tone and music, and skip transcription, speech cleanup and automatic captions. Follow the recipe brief. For a speech-led Reel use open_project {projectPath:null, mode:"reels"} → reels_create {name, parentPath, paths} → reels_transcribe + wait_reels_job → read_transcript / search_transcript to pick moments → reels_project_action moment.copyRange for each moment (non-destructive; Reels revision from reels_state; range.transfer cuts instead) → reels_project_action timeline.activate {kind:"moment", momentId} → reels_scene_apply (layoutId from reels_scene_layouts or an inline scene; camera + screen files: reels_create arrangement "stacked" + syncByAudio, then a region with sourceClipId of the screen clip) → reels_captions_create → reels_captions_style → capture_frame → reels_export_moments + wait_reels_job. Optional: reels_find_pauses / reels_remove_pauses to tighten speech. Captions without punctuation or in lowercase: reels_transcript_replace {query:",", replacement:"", wordEdgesOnly:true} (and "."; wordEdgesOnly keeps "2.5" / "1,84" intact) + reels_transcript_case {case:"lower"} before reels_captions_create; to redo existing captions, remove their caption track (apply_commands track.remove) and create them again.
 9. Talking-head cleanup (montage or Reels): transcribe {clipId: the camera or microphone clip} + wait_transcription (a montage must be a saved project) → read_transcript / search_transcript {clipId} (timeline + source times) → find_pauses, find_fillers and find_false_starts {clipId} at the SAME revision (clipId covers every piece of that recording, also after cuts) → decide → ONE remove_ranges {ranges: the chosen pauses and filler removeStartUs/removeEndUs together, expectedRevision: that revision} (one Undo step; every removal shifts later time, so never cut in several calls from one read; edges snap to frames and clip edges; protectWords:true keeps hand-picked edges off kept words; slivers under minPieceUs are dropped and remaining ones reported in shortPieces; scope allTracks keeps camera, screen and all audio in sync) → audit_cut_edges {clipId} at the new revision (word times are 30-150 ms off, so cuts can still clip words: speech on both sides of an edge) → ONE extend_clip_edge {edges} for the extend suggestions and ONE remove_ranges for the trim ones, each at the revision just read → capture_frame.
@@ -352,6 +353,20 @@ async function executeTool(name, args, meta, signal) {
     if (!new RegExp(tool.inputSchema.properties[key].pattern).test(args[key]))
       return refusal("INVALID_ARGUMENTS", `Invalid ${key}.`);
   }
+  if (tool.method === "preview.video") {
+    const { startUs, endUs, timeoutMs, expectedRevision } = args;
+    const fields = tool.inputSchema.properties;
+    if ((startUs !== undefined || endUs !== undefined) && !(startUs >= 0 && endUs > startUs))
+      return refusal("INVALID_ARGUMENTS", "Supply both startUs and endUs with 0 <= startUs < endUs, or omit both.");
+    if (timeoutMs < fields.timeoutMs.minimum || timeoutMs > fields.timeoutMs.maximum)
+      return refusal("INVALID_ARGUMENTS", "Use a wait from 0 to 90000 milliseconds.");
+    if (!args.directory.trim() || expectedRevision < fields.expectedRevision.minimum)
+      return refusal("INVALID_ARGUMENTS", "Supply a local directory and use a nonnegative revision if specified.");
+    for (const key of ["operationId", "momentId", "compareMomentId"]) {
+      if (args[key] !== undefined && !new RegExp(fields[key].pattern).test(args[key]))
+        return refusal("INVALID_ARGUMENTS", "Invalid " + key + ".");
+    }
+  }
   if (tool.method === "editor.readFramePlan") {
     const { timeUs, clipIds } = args;
     const schema = tool.inputSchema.properties;
@@ -385,7 +400,7 @@ async function executeTool(name, args, meta, signal) {
     signal.throwIfAborted();
     const active = poll ? AbortSignal.any([signal, poll.signal]) : signal;
     let reply = bridgeRequest(method, params, timeoutMs, active, poll?.deadline);
-    if (method === "jobs.get" || method === "reels.jobStatus") {
+    if (method === "jobs.get" || method === "reels.jobStatus" || method === "preview.video") {
       reply = reply.then(value => value?.ok === false ? value : jobReceipt(value));
     }
     if (method === tool.method) {
